@@ -107,13 +107,14 @@ mandatory radio, firmware, audio and USB-PD packages and their startup hooks.
 It requires only the kernel, base OS, OpenSSH, agetty, unudhcpd and kmod.
 The full templates under `pmaports/` are preserved for later integration.
 
-To include USB-PD and/or AW8624 feedback support in this staged image, repeat
-`--extra-package` for each package:
+To include USB-PD, AW8624 feedback, and/or modem GNSS support in this staged
+image, repeat `--extra-package` for each package:
 
 ```sh
 python3 tools/stage-minimal-rootfs.py --aports work/pmaports --build work/build \
     --extra-package veux-usbc-pd \
-    --extra-package veux-aw8624-feedbackd
+    --extra-package veux-aw8624-feedbackd \
+    --extra-package veux-gps
 ```
 
 The USB-PD option packages `tcpm`, `tcpci` and `tcpci_rt1711h` from that kernel
@@ -122,6 +123,12 @@ the AW8624 udev rule and places the development account named `user` in the
 `input` group. If you selected a different account, add it to `input` after
 installation from that account's shell with `sudo addgroup "$USER" input`.
 Plasma/feedbackd itself is still a separate desktop dependency.
+
+The `veux-gps` package enables raw GPS/NMEA reporting through ModemManager.
+GNSS fixes have appeared on-device, but they have also disappeared or reported
+inconsistent positions; assisted GPS MSB setup fails on the tested modem. Treat
+location as experimental and unverified for accuracy. This package does not
+provide modem firmware or fix the modem's assistance-data path.
 
 Define this shell function in the same terminal:
 

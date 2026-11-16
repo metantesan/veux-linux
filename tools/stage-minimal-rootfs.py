@@ -16,7 +16,7 @@ def main():
     parser.add_argument('--aports', type=Path, required=True)
     parser.add_argument('--build', type=Path, default=ROOT / 'work/build')
     parser.add_argument('--extra-package', action='append', default=[],
-                        choices=('veux-usbc-pd', 'veux-aw8624-feedbackd'),
+                        choices=('veux-usbc-pd', 'veux-aw8624-feedbackd', 'veux-gps'),
                         help='also stage this optional hardware package (repeatable)')
     args = parser.parse_args()
     args.extra_package = list(dict.fromkeys(args.extra_package))
@@ -107,6 +107,12 @@ sha512sums=""
                 **{filename: (source / filename).read_bytes() for filename in (
                     'veux-usbc-pd-start', 'veux-usbc-pd.service',
                     '60-veux-usbc-pd.preset')},
+            }
+        elif name == 'veux-gps':
+            files = {
+                filename: (source / filename).read_bytes()
+                for filename in ('veux-gps.service', 'veux-gps.timer',
+                                 '60-veux-gps.preset')
             }
         else:
             files = {

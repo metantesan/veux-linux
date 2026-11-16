@@ -40,7 +40,8 @@ mean every feature is enabled by a fresh minimal installation.
 | CPU frequency / temperature | Partial | Source support present; complete thermal/throttling validation pending |
 | Cameras | Not working | Main sensor ID read times out; no capture |
 | Haptics | Working | Continuous FF_RUMBLE confirmed on device; one-second cap; no RAM/streamed effects |
-| Bluetooth / GNSS | Unverified | No complete pairing or location test |
+| Bluetooth | Unverified | Pairing and audio path not tested |
+| GNSS | Experimental | Modem NMEA and intermittent fixes observed, but reported positions are inconsistent and accuracy is unverified; `agps-msb` setup fails |
 | Motion / light / proximity sensors | Unverified | Drivers and userspace integration pending |
 | Fingerprint / NFC / IR | Unverified | Fitted hardware and control paths need confirmation |
 
@@ -57,6 +58,10 @@ mean every feature is enabled by a fresh minimal installation.
   bin, voltage and bandwidth handling plus stability testing. An 800 MHz maximum
   is not established by this evidence.
 - Camera capture does not work.
+- GNSS sometimes reports a 2D/3D fix, then loses it or reports a position far
+  from the expected area. Assisted GPS MSB setup fails on the tested setup;
+  reliable positioning is unverified. Do not rely on this for navigation. See
+  the GNSS note in the [boot guide](docs/boot-guide.md).
 - The volume buttons are reported unresponsive on the latest build. An older
   `evtest` capture showed correct key events, but the current input path has not
   been rechecked.

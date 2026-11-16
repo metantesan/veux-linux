@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-only
+[Unit]
+Description=Enable the modem GNSS engine and publish location updates
+Wants=ModemManager.service
+After=ModemManager.service
+PartOf=ModemManager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=20s
+ExecStart=/usr/bin/mmcli -m any --location-enable-gps-raw --location-enable-gps-nmea --location-set-enable-signal
