@@ -23,7 +23,7 @@ mean every feature is enabled by a fresh minimal installation.
 | Boot / systemd | Working | microSD root; experimental installation |
 | Display / Plasma Mobile | Working | Verified on the development phone |
 | Touchscreen | Working | Goodix GT9896; full multitouch and resume coverage pending |
-| GPU | Partial | Accelerated Plasma and Vulkan work; locked at 266 MHz with only one operating point; dynamic frequency scaling is unfinished |
+| GPU | Working on the tested device | Accelerated Plasma and Vulkan, with six operating points from 266 to 840 MHz on speed bin 177 |
 | USB | Working | Serial console and USB networking; host/OTG unverified |
 | microSD | Working | Root filesystem boots from partition 2 |
 | Internal UFS | Partial | Not an installation target; reliable access unverified |
@@ -47,14 +47,11 @@ mean every feature is enabled by a fresh minimal installation.
 
 ## Known bugs
 
-- **The GPU is locked at 266 MHz instead of scaling dynamically.** Live devfreq
-  reports current, minimum and maximum frequency as `266000000`, with that same
-  value as its only available operating point. The Linux device tree also
-  defines only that operating point. The captured stock Android device tree
-  contains speed-bin tables topping out at 700, 840 or 900 MHz; the applicable
-  bin for this unit has not been confirmed. Dynamic scaling needs the correct
-  bin, voltage and bandwidth handling plus stability testing. An 800 MHz maximum
-  is not established by this evidence.
+- The development phone (GPU speed bin 177) reached all six operating points.
+  A five-minute Vulkan run held 840 MHz without a reset, and manual thermal
+  cooling states capped and restored the clock. Other speed bins keep the
+  266 MHz operating point. The GX voltage floor is fixed, and extended
+  suspend/resume and stress testing are pending.
 - Camera capture does not work.
 - GNSS sometimes reports a 2D/3D fix, then loses it or reports a position far
   from the expected area. Assisted GPS MSB setup fails on the tested setup;

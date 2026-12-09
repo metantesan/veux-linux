@@ -1,0 +1,176 @@
+arm64: dts: qcom: enable validated Veux Adreno frequency scaling
+
+Select the validated operating points using the Holi GPU speed-bin fuse.
+Add the GPU memory path to the shared interconnect without renumbering
+the display or IPA nodes, and associate the GPU cooling device with the
+two GPU temperature sensors. Preserve 266 MHz for other bins.
+
+diff --git a/arch/arm64/boot/dts/qcom/sm6375.dtsi b/arch/arm64/boot/dts/qcom/sm6375.dtsi
+--- a/arch/arm64/boot/dts/qcom/sm6375.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm6375.dtsi
+@@ -13,6 +13,7 @@
+ #include <dt-bindings/interrupt-controller/arm-gic.h>
+ #include <dt-bindings/mailbox/qcom-ipcc.h>
+ #include <dt-bindings/power/qcom-rpmpd.h>
++#include <dt-bindings/thermal/thermal.h>
+ 
+ / {
+ 	interrupt-parent = <&intc>;
+@@ -961,6 +962,18 @@
+ 			#reset-cells = <1>;
+ 		};
+ 
++		qfprom: qfprom@1b40000 {
++			compatible = "qcom,sm6375-qfprom", "qcom,qfprom";
++			reg = <0x0 0x01b40000 0x0 0x7000>;
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			gpu_speed_bin: gpu-speed-bin@6015 {
++				reg = <0x6015 0x1>;
++				bits = <0 8>;
++			};
++		};
++
+ 		cci: cci@5c1b000 {
+ 			compatible = "qcom,sm6375-cci", "qcom,msm8996-cci";
+ 			reg = <0 0x05c1b000 0 0x1000>;
+@@ -1733,6 +1746,8 @@
+ 			power-domains = <&rpmpd SM6375_VDDCX>;
+ 			operating-points-v2 = <&gpu_opp_table>;
+ 			qcom,gmu = <&gmu_wrapper>;
++			nvmem-cells = <&gpu_speed_bin>;
++			nvmem-cell-names = "speed_bin";
+ 			#cooling-cells = <2>;
+ 			status = "disabled";
+ 
+@@ -1742,10 +1757,54 @@
+ 			gpu_opp_table: opp-table {
+ 				compatible = "operating-points-v2";
+ 
+-				/* Lowest captured Android OPP, no speed-bin assumptions. */
++				/* Keep the low OPP available across the Holi speed bins. */
+ 				opp-266000000 {
+ 					opp-hz = /bits/ 64 <266000000>;
+ 					required-opps = <&rpmpd_opp_low_svs>;
++					opp-supported-hw = <0xf>;
++					opp-avg-kBps = <2136718>;
++					opp-peak-kBps = <2136718>;
++				};
++
++				/* Higher rates are validated on speed bin 177. */
++				opp-390000000 {
++					opp-hz = /bits/ 64 <390000000>;
++					required-opps = <&rpmpd_opp_svs>;
++					opp-supported-hw = <0x4>;
++					opp-avg-kBps = <3000000>;
++					opp-peak-kBps = <3000000>;
++				};
++
++				opp-490000000 {
++					opp-hz = /bits/ 64 <490000000>;
++					required-opps = <&rpmpd_opp_svs_plus>;
++					opp-supported-hw = <0x4>;
++					opp-avg-kBps = <3972656>;
++					opp-peak-kBps = <3972656>;
++				};
++
++				opp-650000000 {
++					opp-hz = /bits/ 64 <650000000>;
++					required-opps = <&rpmpd_opp_nom>;
++					opp-supported-hw = <0x4>;
++					opp-avg-kBps = <5285156>;
++					opp-peak-kBps = <5285156>;
++				};
++
++				opp-770000000 {
++					opp-hz = /bits/ 64 <770000000>;
++					required-opps = <&rpmpd_opp_nom_plus>;
++					opp-supported-hw = <0x4>;
++					opp-avg-kBps = <6074218>;
++					opp-peak-kBps = <6074218>;
++				};
++
++				opp-840000000 {
++					opp-hz = /bits/ 64 <840000000>;
++					required-opps = <&rpmpd_opp_turbo>;
++					opp-supported-hw = <0x4>;
++					opp-avg-kBps = <7046875>;
++					opp-peak-kBps = <7046875>;
+ 				};
+ 			};
+ 		};
+@@ -1791,7 +1850,7 @@
+ 				 <&gcc GCC_GPU_GPLL0_DIV_CLK_SRC>,
+ 				 <&gcc GCC_GPU_SNOC_DVM_GFX_CLK>;
+ 			power-domains = <&rpmpd SM6375_VDDGX>;
+-			required-opps = <&rpmpd_opp_low_svs>;
++			required-opps = <&rpmpd_opp_turbo>;
+ 			#clock-cells = <1>;
+ 			#reset-cells = <1>;
+ 			#power-domain-cells = <1>;
+@@ -2455,6 +2514,13 @@
+ 					type = "critical";
+ 				};
+ 			};
++
++			cooling-maps {
++				map0 {
++					trip = <&gpuss0_alert0>;
++					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
+ 		};
+ 
+ 		gpuss1-thermal {
+@@ -2477,6 +2543,13 @@
+ 					temperature = <110000>;
+ 					hysteresis = <1000>;
+ 					type = "critical";
++				};
++			};
++
++			cooling-maps {
++				map0 {
++					trip = <&gpuss1_alert0>;
++					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+ 				};
+ 			};
+ 		};
+diff --git a/arch/arm64/boot/dts/qcom/sm6375-xiaomi-veux.dts b/arch/arm64/boot/dts/qcom/sm6375-xiaomi-veux.dts
+--- a/arch/arm64/boot/dts/qcom/sm6375-xiaomi-veux.dts
++++ b/arch/arm64/boot/dts/qcom/sm6375-xiaomi-veux.dts
+@@ -551,8 +551,10 @@
+ 	};
+ };
+ 
+-/* First GPU test: low OPP, captured signed zap carveout, no storage changes. */
+ &gpu {
++	interconnects = <&holi_display_icc VEUX_MASTER_GFX3D
++			 &holi_display_icc VEUX_SLAVE_EBI>;
++	interconnect-names = "gfx-mem";
+ 	status = "okay";
+ };
+ 
+diff --git a/drivers/gpu/drm/msm/adreno/a6xx_catalog.c b/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
+--- a/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
++++ b/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
+@@ -857,6 +857,7 @@
+ 			{ 0,   0 },
+ 			{ 190, 1 },
+ 			{ 177, 2 },
++			{ 148, 3 },
+ 		),
+ 	}, {
+ 		.chip_ids = ADRENO_CHIP_IDS(0x06010900),
+diff --git a/arch/arm64/configs/veux_netboot_defconfig b/arch/arm64/configs/veux_netboot_defconfig
+--- a/arch/arm64/configs/veux_netboot_defconfig
++++ b/arch/arm64/configs/veux_netboot_defconfig
+@@ -37,6 +37,7 @@
+ CONFIG_PM=y
+ CONFIG_PM_OPP=y
+ CONFIG_THERMAL=y
++CONFIG_DEVFREQ_THERMAL=y
+ CONFIG_CPU_THERMAL=y
+ CONFIG_CPU_FREQ_THERMAL=y
+ CONFIG_QCOM_TSENS=y

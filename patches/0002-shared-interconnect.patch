@@ -45,10 +45,10 @@ index 5f139a370..3b986986a 100644
  obj-$(CONFIG_INTERCONNECT_QCOM_MILOS) += qnoc-milos.o
 diff --git a/drivers/interconnect/qcom/holi-display.c b/drivers/interconnect/qcom/holi-display.c
 new file mode 100644
-index 000000000..09e602ca6
+index 000000000..1493c8b6c
 --- /dev/null
 +++ b/drivers/interconnect/qcom/holi-display.c
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,130 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Minimal SM6375/Holi display-to-memory bandwidth path for veux bring-up.
@@ -84,6 +84,21 @@ index 000000000..09e602ca6
 +	.slv_rpm_id = -1,
 +	.num_links = ARRAY_SIZE(mdp_to_ebi_links),
 +	.links = mdp_to_ebi_links,
++};
++
++static const u16 gfx3d_to_ebi_links[] = {
++	VEUX_SLAVE_EBI,
++};
++
++static struct qcom_icc_node gfx3d = {
++	.name = "gfx3d",
++	.id = VEUX_MASTER_GFX3D,
++	.channels = 1,
++	.buswidth = 32,
++	.mas_rpm_id = -1, /* The downstream MASTER_GRAPHICS_3D has no RPM ID. */
++	.slv_rpm_id = -1,
++	.num_links = ARRAY_SIZE(gfx3d_to_ebi_links),
++	.links = gfx3d_to_ebi_links,
 +};
 +
 +/* IPA and display share EBI so RPM memory votes must be aggregated. */
@@ -138,6 +153,7 @@ index 000000000..09e602ca6
 +	&ipa_ocimem,
 +	&ipa_apps,
 +	&ipa_cfg,
++	&gfx3d,
 +};
 +
 +static const struct qcom_icc_desc holi_display = {
@@ -182,10 +198,10 @@ index 000000000..ae3eee040
 +#endif
 diff --git a/include/dt-bindings/interconnect/qcom,sm6375-veux.h b/include/dt-bindings/interconnect/qcom,sm6375-veux.h
 new file mode 100644
-index 000000000..7c60aed07
+index 000000000..b88fc51dc
 --- /dev/null
 +++ b/include/dt-bindings/interconnect/qcom,sm6375-veux.h
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,10 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#ifndef __DT_BINDINGS_INTERCONNECT_QCOM_SM6375_VEUX_H
 +#define __DT_BINDINGS_INTERCONNECT_QCOM_SM6375_VEUX_H
@@ -193,5 +209,6 @@ index 000000000..7c60aed07
 +/* Compact provider-local IDs; distinct from downstream Holi graph IDs. */
 +#define VEUX_SLAVE_EBI		0
 +#define VEUX_MASTER_MDP0	1
++#define VEUX_MASTER_GFX3D	6
 +
 +#endif

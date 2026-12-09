@@ -361,9 +361,10 @@ recovery shell when it cannot mount the card; inspect `/run/mainline-init.log`,
 
 **Plasma Mobile works on the configured Veux development phone.** KWin runs
 on the DRM display and uses the Adreno 619 through Mesa Freedreno for hardware
-compositing. Vulkan has also been tested with Turnip. The GPU currently runs
-at a single clock. See the [hardware status](../README.md#status) for the
-current limits.
+compositing. Vulkan has also been tested with Turnip. On the tested GPU speed
+bin 177, the GPU scales from 266 to 840 MHz. Other bins keep the 266 MHz
+operating point. See the [hardware status](../README.md#status) for the current
+limits.
 
 In pmbootstrap, `plasma-mobile` selects the Plasma Mobile packages and `phosh`
 selects the Phosh packages. The boot images in this guide start the

@@ -11,3 +11,4 @@
 0011-board-config.patch
 0012-syv690-pd-contract-limit.patch
 0013-usb-pd-9v-sink-profile.patch
+0014-veux-adreno-frequency-scaling.patch

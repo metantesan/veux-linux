@@ -16,7 +16,7 @@ done < "$patch_dir/series"
 | Patch | Scope |
 |---|---|
 | 0001 | ARM64 boot entry and restricted TLMM pin control |
-| 0002 | Shared display/IPA interconnect provider and IDs |
+| 0002 | Shared display, IPA, and GPU interconnect provider and IDs |
 | 0003 | K6S display, DSI, DPU, display clocks and UBWC |
 | 0004 | Goodix touchscreen |
 | 0005 | Adreno GPU |
@@ -28,6 +28,7 @@ done < "$patch_dir/series"
 | 0011 | Shared SoC definitions, board DTS and kernel configuration |
 | 0012 | SYV690 input-current limit follows the fixed-PD contract, capped at 2 A |
 | 0013 | USB-PD sink advertises fixed 5 V/2 A and 9 V/2 A profiles |
+| 0014 | Adreno frequency scaling for speed bin 177, GPU memory bandwidth and thermal cooling |
 
 The series preserves the development source snapshot. Shared DRM code is in
 0003; shared interconnect code is in 0002. The board integration patch contains
