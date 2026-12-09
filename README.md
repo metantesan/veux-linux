@@ -21,7 +21,7 @@ mean every feature is enabled by a fresh minimal installation.
 | Component | Status | Limits / remaining work |
 |---|---|---|
 | Boot / systemd | Working | microSD root; experimental installation |
-| Display / Plasma Mobile | Working | Intermittent green screen when entering sleep |
+| Display / Plasma Mobile | Working | Verified on the development phone |
 | Touchscreen | Working | Goodix GT9896; full multitouch and resume coverage pending |
 | GPU | Partial | Accelerated Plasma and Vulkan work; locked at 266 MHz with only one operating point; dynamic frequency scaling is unfinished |
 | USB | Working | Serial console and USB networking; host/OTG unverified |
@@ -47,8 +47,6 @@ mean every feature is enabled by a fresh minimal installation.
 
 ## Known bugs
 
-- **The screen sometimes turns green when it should enter sleep mode.**
-  Reported on the development phone; the cause is unresolved.
 - **The GPU is locked at 266 MHz instead of scaling dynamically.** Live devfreq
   reports current, minimum and maximum frequency as `266000000`, with that same
   value as its only available operating point. The Linux device tree also

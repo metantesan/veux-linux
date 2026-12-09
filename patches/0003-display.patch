@@ -331,10 +331,10 @@ index b292dfd26..f34c75077 100644
  
  	msm_host->power_on = true;
 diff --git a/drivers/gpu/drm/msm/dsi/dsi_manager.c b/drivers/gpu/drm/msm/dsi/dsi_manager.c
-index 959daa88b..c077347f7 100644
+index 959daa88b..53b0db368 100644
 --- a/drivers/gpu/drm/msm/dsi/dsi_manager.c
 +++ b/drivers/gpu/drm/msm/dsi/dsi_manager.c
-@@ -3,7 +3,10 @@
+@@ -3,7 +3,11 @@
   * Copyright (c) 2015, The Linux Foundation. All rights reserved.
   */
  
@@ -342,10 +342,11 @@ index 959daa88b..c077347f7 100644
 +
  #include "drm/drm_bridge_connector.h"
 +#include <drm/drm_panel.h>
++#include <video/mipi_display.h>
  
  #include "msm_kms.h"
  #include "dsi.h"
-@@ -208,6 +211,16 @@ static int dsi_mgr_bridge_get_id(struct drm_bridge *bridge)
+@@ -208,6 +212,16 @@
  	return dsi_bridge->id;
  }
  
@@ -362,7 +363,7 @@ index 959daa88b..c077347f7 100644
  static int dsi_mgr_bridge_power_on(struct drm_bridge *bridge)
  {
  	int id = dsi_mgr_bridge_get_id(bridge);
-@@ -297,6 +310,9 @@ static void dsi_mgr_bridge_pre_enable(struct drm_bridge *bridge,
+@@ -297,6 +311,9 @@
  		return;
  	}
  
@@ -372,10 +373,12 @@ index 959daa88b..c077347f7 100644
  	ret = msm_dsi_host_enable(host);
  	if (ret) {
  		pr_err("%s: enable host %d failed, %d\n", __func__, id, ret);
-@@ -319,6 +335,66 @@ static void dsi_mgr_bridge_pre_enable(struct drm_bridge *bridge,
+@@ -317,6 +334,79 @@
+ 	msm_dsi_host_disable(host);
+ host_en_fail:
  	dsi_mgr_bridge_power_off(bridge);
- }
- 
++}
++
 +static void dsi_mgr_bridge_enable(struct drm_bridge *bridge,
 +				  struct drm_atomic_commit *commit)
 +{
@@ -412,6 +415,7 @@ index 959daa88b..c077347f7 100644
 +			  int (*wait_for_blank)(void *), void *data)
 +{
 +	struct mipi_dsi_device *panel;
++	const u8 display_on[] = { MIPI_DCS_SET_DISPLAY_ON };
 +	const u8 brightness[] = { 0x51, 0x01, 0x00 };
 +	int ret;
 +
@@ -419,27 +423,37 @@ index 959daa88b..c077347f7 100644
 +		return;
 +
 +	dsi->video_start_pending = false;
-+	ret = msm_dsi_host_start_video(dsi->host, wait_for_blank, data);
-+	if (ret) {
-+		dev_err(&dsi->pdev->dev, "K6S video startup failed: %d; panel stays dark\n", ret);
++	panel = of_find_mipi_dsi_device_by_node(dsi->next_bridge->of_node);
++	if (!panel) {
++		dev_err(&dsi->pdev->dev, "K6S panel device missing; video stays stopped\n");
 +		return;
 +	}
 +
-+	panel = of_find_mipi_dsi_device_by_node(dsi->next_bridge->of_node);
-+	if (!panel)
++	ret = msm_dsi_host_start_video(dsi->host, wait_for_blank, data);
++	if (ret) {
++		dev_err(&dsi->pdev->dev, "K6S video startup failed: %d; panel stays dark\n", ret);
++		put_device(&panel->dev);
 +		return;
++	}
++
++	/* Do not turn the panel on until the host is sending valid video. */
++	ret = mipi_dsi_dcs_write_buffer(panel, display_on, sizeof(display_on));
++	if (ret < 0) {
++		dev_err(&dsi->pdev->dev, "K6S display-on failed: %d; panel stays dark\n", ret);
++		put_device(&panel->dev);
++		return;
++	}
++
 +	ret = mipi_dsi_dcs_write_buffer(panel, brightness, sizeof(brightness));
 +	put_device(&panel->dev);
 +	if (ret < 0)
 +		dev_err(&dsi->pdev->dev, "K6S brightness failed: %d\n", ret);
 +	else
 +		dev_info(&dsi->pdev->dev, "K6S valid video before backlight\n");
-+}
-+
+ }
+ 
  void msm_dsi_manager_tpg_enable(void)
- {
- 	struct msm_dsi *m_dsi = dsi_mgr_get_dsi(DSI_0);
-@@ -452,6 +528,8 @@ static const struct drm_bridge_funcs dsi_mgr_bridge_funcs = {
+@@ -452,6 +542,8 @@
  	.atomic_duplicate_state = drm_atomic_helper_bridge_duplicate_state,
  	.attach = dsi_mgr_bridge_attach,
  	.atomic_pre_enable = dsi_mgr_bridge_pre_enable,
@@ -708,10 +722,10 @@ index 23901a4c5..424ed7991 100644
  		return ERR_PTR(-EINVAL);
 diff --git a/Documentation/devicetree/bindings/display/panel/xiaomi,k6s-38-0c-0a.yaml b/Documentation/devicetree/bindings/display/panel/xiaomi,k6s-38-0c-0a.yaml
 new file mode 100644
-index 000000000..de892d80c
+index 000000000..1a268913b
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/display/panel/xiaomi,k6s-38-0c-0a.yaml
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,59 @@
 +# SPDX-License-Identifier: GPL-2.0-only
 +%YAML 1.2
 +---
@@ -725,8 +739,8 @@ index 000000000..de892d80c
 +
 +description: |
 +  Four-lane video-mode DSI panel with DSC 1.1. This local bring-up binding
-+  describes bootloader-powered takeover only. Panel supplies, reset and
-+  enable controls must be added when full power sequencing is implemented.
++  describes bootloader-powered takeover with optional reset control. The
++  panel power rails and enable remain under bootloader control.
 +
 +allOf:
 +  - $ref: panel-common.yaml#
@@ -737,6 +751,13 @@ index 000000000..de892d80c
 +
 +  reg:
 +    maxItems: 1
++
++  reset-gpios:
++    maxItems: 1
++    description: Active-low panel reset GPIO.
++
++  reset-supply:
++    description: Fixed regulator that asserts the panel reset from early boot.
 +
 +  port: true
 +
@@ -766,18 +787,20 @@ index 000000000..de892d80c
 +    };
 diff --git a/drivers/gpu/drm/panel/panel-xiaomi-k6s.c b/drivers/gpu/drm/panel/panel-xiaomi-k6s.c
 new file mode 100644
-index 000000000..6b73c40f1
+index 000000000..4b70f6c0b
 --- /dev/null
 +++ b/drivers/gpu/drm/panel/panel-xiaomi-k6s.c
-@@ -0,0 +1,311 @@
+@@ -0,0 +1,451 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/* Xiaomi K6S 38/0c/0a. Commands/timing: Xiaomi downstream m17 K6S DTS.
 + * Experimental bootloader-powered takeover: panel rails and enable are
 + * deliberately not controlled until their complete power sequence is verified.
 + */
 +#include <linux/delay.h>
++#include <linux/gpio/consumer.h>
 +#include <linux/module.h>
 +#include <linux/of.h>
++#include <linux/regulator/consumer.h>
 +#include <video/mipi_display.h>
 +#include <drm/drm_mipi_dsi.h>
 +#include <drm/drm_modes.h>
@@ -789,6 +812,9 @@ index 000000000..6b73c40f1
 +struct xiaomi_k6s {
 +	struct drm_panel panel;
 +	struct mipi_dsi_device *dsi;
++	struct regulator *reset_reg;
++	struct gpio_desc *reset_gpio;
++	bool reset_asserted;
 +	bool initialized;
 +	struct drm_dsc_config dsc;
 +};
@@ -867,9 +893,8 @@ index 000000000..6b73c40f1
 +{
 +	struct drm_dsc_picture_parameter_set pps;
 +
-+	/* Downstream completes on, selects 120 Hz, then sends packet type 0x0a. */
++	/* Downstream selects 120 Hz and sends packet type 0x0a after display-on. */
 +	mipi_dsi_msleep(dsi_ctx, 100);
-+	mipi_dsi_dcs_set_display_on_multi(dsi_ctx);
 +	xiaomi_k6s_dcs_long_seq_multi(dsi_ctx, 0xf0, 0x5a, 0x5a);
 +	xiaomi_k6s_dcs_long_seq_multi(dsi_ctx, 0x60, 0x01);
 +	xiaomi_k6s_dcs_long_seq_multi(dsi_ctx, 0xf7, 0x0b);
@@ -901,7 +926,33 @@ index 000000000..6b73c40f1
 +{
 +	struct xiaomi_k6s *ctx = to_k6s(panel);
 +	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
++	int ret;
 +
++	dev_info(&ctx->dsi->dev,
++		 "panel prepare: prepared=%d enabled=%d initialized=%d\n",
++		 ctx->panel.prepared, ctx->panel.enabled, ctx->initialized);
++	if (ctx->reset_reg) {
++		if (regulator_is_enabled(ctx->reset_reg)) {
++			ret = regulator_disable(ctx->reset_reg);
++			if (ret)
++				return ret;
++		}
++		usleep_range(10000, 10100);
++		ctx->reset_asserted = false;
++		dev_info(&ctx->dsi->dev, "panel reset regulator released\n");
++	} else if (ctx->reset_gpio) {
++		/*
++		 * Downstream resets the panel on every power-on.  Do the same
++		 * before the first initialization so bootloader content cannot
++		 * remain visible while Linux reprograms the panel.
++		 */
++		gpiod_set_value_cansleep(ctx->reset_gpio, 1);
++		usleep_range(1000, 1100);
++		gpiod_set_value_cansleep(ctx->reset_gpio, 0);
++		usleep_range(10000, 10100);
++		ctx->reset_asserted = false;
++		dev_info(&ctx->dsi->dev, "panel reset pulse before init\n");
++	}
 +	ctx->initialized = false;
 +	ctx->dsi->mode_flags |= MIPI_DSI_MODE_LPM;
 +	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x11);
@@ -951,7 +1002,11 @@ index 000000000..6b73c40f1
 +	xiaomi_k6s_dcs_long_seq_multi(&dsi_ctx, 0x53, 0x20);
 +	xiaomi_k6s_dcs_long_seq_multi(&dsi_ctx, 0x51, 0x00, 0x00);
 +	xiaomi_k6s_finish_init(ctx, &dsi_ctx);
-+	mipi_dsi_msleep(&dsi_ctx, 100);
++	/*
++	 * Let the panel settle after programming PPS.  The DSI bridge sends
++	 * display-on after video starts following the DPU kickoff.
++	 */
++	mipi_dsi_msleep(&dsi_ctx, 10);
 +	return dsi_ctx.accum_err;
 +}
 +
@@ -966,26 +1021,91 @@ index 000000000..6b73c40f1
 +static int xiaomi_k6s_disable(struct drm_panel *panel)
 +{
 +	struct xiaomi_k6s *ctx = to_k6s(panel);
-+	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
 +
 +	if (!ctx->initialized)
 +		return 0;
 +
-+	ctx->dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
-+	mipi_dsi_dcs_set_display_off_multi(&dsi_ctx);
-+	mipi_dsi_msleep(&dsi_ctx, 20);
-+	return dsi_ctx.accum_err;
++	/*
++	 * Bridge disable order runs the panel before the DSI host.  Sending the
++	 * display-off command here would run command DMA while video is still
++	 * active and can underflow the video FIFO.  Defer both display-off and
++	 * sleep-in to unprepare, which runs after the DSI video engine stops.
++	 */
++	dev_info(&ctx->dsi->dev,
++		 "panel disable: defer display-off until DSI video stop\n");
++	return 0;
 +}
 +
 +static int xiaomi_k6s_unprepare(struct drm_panel *panel)
 +{
 +	struct xiaomi_k6s *ctx = to_k6s(panel);
 +	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
++	int ret;
 +
++	if (!ctx->initialized)
++		return 0;
++
++	if (ctx->reset_reg) {
++		/*
++		 * Video has stopped.  Assert reset before any sleep command so
++		 * the panel cannot remain display-on with no valid video.
++		 */
++		dev_info(&ctx->dsi->dev,
++			 "panel unprepare: video stopped; asserting reset regulator\n");
++		if (!regulator_is_enabled(ctx->reset_reg)) {
++			ret = regulator_enable(ctx->reset_reg);
++			if (ret) {
++				dev_err(&ctx->dsi->dev,
++					"panel reset regulator failed: %d\n", ret);
++				return ret;
++			}
++		}
++		usleep_range(1000, 1100);
++		ctx->reset_asserted = true;
++		ctx->initialized = false;
++		return 0;
++	}
++
++	if (ctx->reset_gpio) {
++		/*
++		 * Video has stopped.  Assert reset before any sleep command:
++		 * otherwise the panel stays display-on with no valid video and
++		 * shows the visible green flash.  The next prepare performs the
++		 * full reset/init sequence.
++		 */
++		dev_info(&ctx->dsi->dev,
++			 "panel unprepare: video stopped; asserting reset\n");
++		gpiod_set_value_cansleep(ctx->reset_gpio, 1);
++		usleep_range(1000, 1100);
++		ctx->reset_asserted = true;
++		ctx->initialized = false;
++		return 0;
++	}
++
++	dev_info(&ctx->dsi->dev,
++		 "panel unprepare: video stopped; sending display-off and sleep-in\n");
++	ctx->dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
++	mipi_dsi_dcs_set_display_off_multi(&dsi_ctx);
++	mipi_dsi_msleep(&dsi_ctx, 20);
++	ret = dsi_ctx.accum_err;
++	if (ret)
++		dev_err(&ctx->dsi->dev, "panel display-off failed: %d\n", ret);
++
++	/* Attempt sleep-in even if display-off failed. */
++	{
++		struct mipi_dsi_multi_context sleep_ctx = { .dsi = ctx->dsi };
++
++		mipi_dsi_dcs_enter_sleep_mode_multi(&sleep_ctx);
++		mipi_dsi_msleep(&sleep_ctx, 150);
++		if (sleep_ctx.accum_err) {
++			dev_err(&ctx->dsi->dev, "panel sleep-in failed: %d\n",
++				sleep_ctx.accum_err);
++			if (!ret)
++				ret = sleep_ctx.accum_err;
++		}
++	}
 +	ctx->initialized = false;
-+	mipi_dsi_dcs_enter_sleep_mode_multi(&dsi_ctx);
-+	mipi_dsi_msleep(&dsi_ctx, 150);
-+	return dsi_ctx.accum_err;
++	return ret;
 +}
 +
 +static const struct drm_display_mode xiaomi_k6s_mode = {
@@ -1029,6 +1149,47 @@ index 000000000..6b73c40f1
 +		return PTR_ERR(ctx);
 +
 +	ctx->dsi = dsi;
++	ctx->reset_reg = devm_regulator_get_optional(&dsi->dev, "reset");
++	if (IS_ERR(ctx->reset_reg)) {
++		if (PTR_ERR(ctx->reset_reg) != -ENODEV)
++			return dev_err_probe(&dsi->dev, PTR_ERR(ctx->reset_reg),
++					     "failed to get panel reset regulator\n");
++		ctx->reset_reg = NULL;
++	}
++	if (ctx->reset_reg) {
++		/*
++		 * The fixed regulator is enabled at boot and holds the panel
++		 * in reset from early boot, before this driver probes.  Take a
++		 * consumer reference even when it is already enabled so the
++		 * release/reassert calls in prepare/unprepare stay balanced.
++		 */
++		bool was_enabled = regulator_is_enabled(ctx->reset_reg);
++
++		ret = regulator_enable(ctx->reset_reg);
++		if (ret < 0)
++			return dev_err_probe(&dsi->dev, ret,
++					     "failed to assert panel reset\n");
++		ctx->reset_asserted = true;
++		dev_info(&dsi->dev, "panel reset held by regulator%s\n",
++			 was_enabled ? " (boot-on)" : "");
++	} else {
++		ctx->reset_gpio = devm_gpiod_get_optional(&dsi->dev, "reset",
++							  GPIOD_ASIS);
++		if (IS_ERR(ctx->reset_gpio))
++			return dev_err_probe(&dsi->dev, PTR_ERR(ctx->reset_gpio),
++					     "failed to get panel reset GPIO\n");
++		if (ctx->reset_gpio) {
++			/*
++			 * Blank the panel as soon as the driver probes.  The
++			 * DSI host reset during takeover then cannot leave
++			 * bootloader content visible until the first Linux
++			 * video frame.
++			 */
++			gpiod_set_value_cansleep(ctx->reset_gpio, 1);
++			ctx->reset_asserted = true;
++			dev_info(&dsi->dev, "panel reset asserted at probe\n");
++		}
++	}
 +	dsc = &ctx->dsc;
 +	dsc->dsc_version_major = 1;
 +	dsc->dsc_version_minor = 1;

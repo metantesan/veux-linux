@@ -33,7 +33,8 @@ The series preserves the development source snapshot. Shared DRM code is in
 0003; shared interconnect code is in 0002. The board integration patch contains
 device nodes for several subsystems, so these are review boundaries rather than
 independently selectable feature switches. Patches 0012 and 0013 extend the
-existing charger and board definitions. Apply the complete series.
+existing charger and board definitions. Apply the complete series and package
+the matching kernel and DTB.
 
 Camera capture does not work: the sensor identity read times out. The camera
 patch retains failed diagnostic experiments, including GPIO-high precharge;

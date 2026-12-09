@@ -10,8 +10,7 @@ handoffs, raw captures or generated files from another workspace.
 - Preserve the prominent disclosure of substantial AI involvement, upstream
   credits, copyright notices and SPDX identifiers.
 - Do not claim a successful build, image check or hardware result interchangeably.
-- Camera and haptics remain experimental. The screen can turn green when
-  entering sleep; this bug is unresolved.
+- Camera and haptics remain experimental.
 - Do not spawn subagents unless the user explicitly requests them.
 
 ## Preserve the working display
@@ -25,8 +24,9 @@ compatible when adding consumers.
 ## Source layout
 
 - `patches/series` is the application order against the pinned Linux 7.3 base.
-- Patch files are grouped by subsystem; shared board integration is last.
-  Apply the complete series. Individual patches are not feature toggles.
+- Patch files are grouped by subsystem, followed by shared board integration
+  and follow-up fixes. Apply the complete series. Individual patches are not
+  feature toggles.
 - `configs/veux.config` captures the development configuration.
 - `initramfs/` contains the early boot scripts used by `tools/package-boot.py`.
   `dtbo/` contains the ordered no-op overlays used by the same packager.

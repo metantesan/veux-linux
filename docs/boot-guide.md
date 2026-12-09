@@ -362,8 +362,8 @@ recovery shell when it cannot mount the card; inspect `/run/mainline-init.log`,
 **Plasma Mobile works on the configured Veux development phone.** KWin runs
 on the DRM display and uses the Adreno 619 through Mesa Freedreno for hardware
 compositing. Vulkan has also been tested with Turnip. The GPU currently runs
-at a single clock and the green-screen sleep issue remains open. See the
-[hardware status](../README.md#status) for the current limits.
+at a single clock. See the [hardware status](../README.md#status) for the
+current limits.
 
 In pmbootstrap, `plasma-mobile` selects the Plasma Mobile packages and `phosh`
 selects the Phosh packages. The boot images in this guide start the
@@ -408,7 +408,6 @@ unfinished.
 | No USB device after boot | Return to fastboot; check all three slot-A images came from the same output |
 | Initramfs shell / no root mount | Check the card has ext4 root on partition 2 and an init executable |
 | SSH refuses connection | Check USB IP configuration, account keys and serial/journal output |
-| Screen turns green on sleep | Known unresolved display/sleep bug; collect logs after recovery |
 | No Plasma | Expected for UI `none`; desktop setup is separate |
 | Boot loop | Stop retrying new changes and restore the verified slot-A image set |
 
