@@ -1,68 +1,65 @@
 # Booting mainline Linux on Xiaomi veux
 
-This guide prepares a minimal systemd rootfs on microSD and Linux boot images
-for slot A. The initial goal is a booted kernel, serial console and SSH over
-USB. It does not install a complete phone desktop or make unfinished hardware
-work. The device is **Xiaomi Redmi Note 11 Pro 5G, codename `veux`, SM6375**;
-do not use these images on a different Redmi Note 11 variant.
+This guide builds mainline Linux boot images for slot A and prepares a
+systemd rootfs on microSD. The default profile starts USB serial and SSH
+for the first boot. DRM display output and GPU-accelerated Plasma Mobile
+work on the configured development phone. See [desktop options](#8-desktop-and-other-hardware)
+for the requirements to add a graphical session. Use this guide for the
+**Xiaomi Redmi Note 11 Pro 5G, codename `veux`, SM6375**.
+
+The maintainer's phone dual-boots mainline Linux from **slot A** with a
+microSD root filesystem and the original **Xiaomi HyperOS 1 from slot B**.
+See [switching between Linux and Android](#switch-between-linux-and-android)
+for the fastboot commands once both slots are working on your phone.
 
 All host commands below run from the **root of this repository** unless a
 command explicitly says it runs on the phone. Keep that terminal in this
 directory. No command in the provided build tools flashes the phone.
 
-## 1. Required inputs and current release limitation
+## 1. What you need to build
 
-You need:
+**You do not need to dump the phone's kernel or extract its kernel config.**
+Build mainline Linux on your PC from the pinned source archive and the
+`configs/veux.config` file already in this repository. The first build seeds
+`work/build/.config` from that file, then builds the kernel and device tree.
+The packager reads the built files and the local pmbootstrap rootfs.
+You can run these build steps with the phone disconnected.
 
 - A Linux PC, a reliable USB data cable, a microSD card and card reader.
-- An already unlocked bootloader and working access to fastboot. Unlocking can
-  erase user data and is outside this guide. Back up personal data beforehand.
-- A verified slot-B Android fallback and saved original boot-related images
-  for your own device. Confirm your slot layout; do not assume another phone
-  has the development phone's setup.
 - Python 3.12 or newer, Git, GNU make, LLVM/Clang/LLD with AArch64 support,
   flex, bison, bc, pkg-config, OpenSSL and ELF development headers, tar/xz,
-  `dtc`, `fdtget`, `fdtput`, Android platform-tools (`fastboot`, `adb`), kmod,
-  and the usual host C build tools. The captured build used Clang 23.1.4.
+  `dtc`, `fdtget`, `fdtput`, `lz4`, `readelf` (binutils), Android platform-tools
+  (`fastboot`, `adb`), kmod, and the usual host C build tools. The captured
+  build used Clang 23.1.4.
 - pmbootstrap; commands were inspected with version 3.12.1. See its
   [official installation instructions](https://docs.postmarketos.org/pmbootstrap/installation.html).
   The systemd-capable pmaports checkout below requires pmbootstrap >= 3.11.0.
-- The exact `linux-7.3.tar.xz` used by this snapshot. Its SHA-256 is
+- The exact `linux-7.3.tar.xz` archive. The source inside reports the kernel
+  version as `7.3.0`. Its SHA-256 is
   `87363c24f10e06321eb362765521094e94471f6bff8bce2d6b3e40f39f004953`.
-- The externally supplied **verified Linux template set** listed below.
+  [Download from kernel.org](https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.tar.xz)
 
-**The public repository alone is not yet a complete fresh-phone installer.**
-Boot image packaging still requires four files from the maintainer's booted
-Linux candidate 69. They include a working ramdisk, firmware, vendor ramdisk,
-loader selection metadata and no-op DTBO. They are not shipped in this source
-repository. Obtain this exact set separately from the maintainer before trying
-to install. A stock Android `boot.img` is not an equivalent substitute.
+The build and packaging steps generate `boot.img`, `vendor_boot.img`,
+`dtbo.img`, and `sm6375-xiaomi-veux.dtb` locally. The packager takes its kernel
+and DTB from your build and copies three early boot programs and libraries
+from the AArch64 pmbootstrap rootfs you prepare below. It does not need a
+maintainer image or a phone dump. See [the flashing prerequisites](#6-flash-slot-a)
+for preparing an Android recovery path.
 
-Place the archive at `inputs/linux-7.3.tar.xz` and these files in
-`inputs/baseline/`:
-
-| File | Required SHA-256 |
-|---|---|
-| `boot.img` | `a00dfeb4109699e5372c921200960a457fb4727ba6c3b4fb86421bc7c4341592` |
-| `vendor_boot.img` | `9782f9f05d092dcf31fa9930efdc6f60da0cfd19b81ece621a4e261f6b077231` |
-| `dtbo.img` | `4662db06238627d1a14c61f4f11f800d5898a0263ee1ef3e981b7ac43206ce44` |
-| `sm6375-xiaomi-veux.dtb` | `72353e6c6249e283d8fdfffc2c42631aba0b1713891be486236fbfac5e8a106e` |
-
-The packager checks these hashes and refuses other templates. Do not bypass
-that check to use an arbitrary dump. If these inputs are unavailable, you can
-build the kernel and review the source, but the documented image packaging
-and phone boot steps are blocked.
+Place the kernel archive at `inputs/linux-7.3.tar.xz`. The minimal packaging
+command uses no external firmware. GPU, ADSP, IPA, and other features that
+need firmware may be unavailable unless you supply the matching files locally.
 
 ## 2. Prepare the source and build
 
 ```sh
-mkdir -p inputs/baseline
 python3 tools/prepare-kernel.py inputs/linux-7.3.tar.xz
 JOBS=8 bash build.sh
 ```
 
-The preparation tool checks the archive hash and applies `patches/series` in
-order into `work/linux`. It refuses to overwrite an existing source tree.
+The preparation tool checks the archive hash before unpacking or applying
+`patches/series` into `work/linux`. Other releases, including `7.3.1` and
+later, fail that check. It refuses to overwrite an existing source tree.
 The build uses `work/build`, seeds it with `configs/veux.config` on the first
 run, resolves the configuration, and builds the kernel, board DTB and modules.
 Change `JOBS` to suit the PC. Keep substantial free disk space for a complete
@@ -141,9 +138,10 @@ pmb init
 ```
 
 During initialization select the edge channel, vendor `xiaomi`, device
-`veux-mainline`, UI `none` and service manager `systemd`. Choose your own
-username, timezone and locale. Do not select the downstream `veux` device.
-The username in the SSH examples below must match the one you choose.
+`veux-mainline`, and service manager `systemd`. Use `none` for the minimal
+USB-and-SSH profile in these commands. See [desktop options](#8-desktop-and-other-hardware)
+if you want a graphical session. Choose your own username, timezone, and
+locale, and use that username in the SSH examples below.
 
 Set/check the essential settings and build:
 
@@ -236,33 +234,64 @@ The direct `--disk` method above is the recommended path in this guide.
 
 ## 5. Package Linux boot images
 
+Use the AArch64 rootfs chroot left by `pmb install`. With the work directory
+from section 3, its path is `work/pmbootstrap/chroot_rootfs_xiaomi-veux-mainline`.
+To build the images before writing a card, run `pmb install --no-recommends
+--no-image` to populate that chroot without creating or writing a disk image.
+
 ```sh
-python3 tools/package-boot.py --baseline inputs/baseline \
-    --build work/build --output out/boot
+python3 tools/package-boot.py --build work/build \
+    --rootfs work/pmbootstrap/chroot_rootfs_xiaomi-veux-mainline \
+    --output out/boot
 (cd out/boot && sha256sum -c SHA256SUMS)
 ```
 
 This produces `boot.img`, `vendor_boot.img`, `dtbo.img`, the packaged DTB,
-`SHA256SUMS` and a manifest. It preserves the verified Linux template's
-ramdisks and command line, replaces its kernel and DTB, copies the bootloader
-board-selection metadata, and preserves the DTBO bytes/order. It also applies
-the same ramoops console/pmsg allocation used by the verified template.
+`SHA256SUMS`, and a manifest. `boot.img` uses the locally built kernel, the
+scripts under `initramfs/`, and BusyBox, musl, and `unudhcpd` from the generated
+rootfs. `vendor_boot.img` uses the packaged DTB and an empty vendor ramdisk.
+The tool compiles the ordered no-op overlays from `dtbo/` and sets the board
+selection and ramoops values used by the development images. Only the three
+`.img` files are flashed. The packaged DTB is already inside `vendor_boot.img`.
 
-Changing scripts under `initramfs/` does **not** change this packager's ramdisk.
-There is currently no source-only ramdisk/firmware construction path in the
-public tooling. The binary template dependency must be removed before claiming
-a fully reproducible installation from source alone.
+For optional early firmware, add `--firmware-dir inputs/firmware` to the
+packaging command. Use the same `qcom/` layout as `/lib/firmware`. The tool
+only includes `qcom/a630_sqe.fw` and the supplied `a615_zap`, `adsp`, and
+`ipa_fws` `.mdt`, `.elf`, and `.bNN` files under `qcom/xiaomi/veux/`. Use
+matching firmware from your own local sources and keep complete split sets
+together. This option does not download firmware or copy the rest of the rootfs.
 
-The packager refuses to overwrite an existing output directory; choose another
-`--output` path for a later build. Its structural checks do not prove that a
-new kernel boots.
+The packager refuses to overwrite an existing output directory. Choose
+another `--output` path for subsequent builds. This locally generated image
+path has not been boot-tested on a phone. Keep a working slot-B fallback
+before attempting the installation below.
 
 ## 6. Flash slot A
 
-Have the original images and a known-good slot-B Android installation available
-before starting. Enter the bootloader manually using your established device
-method. If Android and ADB are available, `adb reboot bootloader` is another
-option. Check the connection and current slot:
+Before flashing, confirm that your bootloader is already unlocked and that
+your phone can boot Android from slot B. Back up your personal data. Bootloader
+unlocking can erase user data and is outside this guide.
+
+If USB debugging is already enabled in your running Android installation,
+this read-only command reports which slot that installation booted from:
+
+```sh
+adb shell getprop ro.boot.slot_suffix
+```
+
+`_b` confirms Android is running from slot B. `_a` means you are running
+Android from slot A. Verify that Android actually boots from slot B before
+flashing over slot A. See the [Android A/B slot documentation](https://source.android.com/docs/core/ota/ab#partition-selection-slots).
+
+Keep a way to restore `boot_a`, `vendor_boot_a`, and `dtbo_a` before replacing
+them. Use your own existing backups, or keep the matching stock fastboot ROM
+if your slot A uses stock Android. Match the ROM to your model, region, and
+installed Android build. These are recovery files for the partitions you will
+overwrite. The build commands above use none of them.
+
+Enter the bootloader manually using your established device method. If Android
+and ADB are available, `adb reboot bootloader` is another option. Check the
+connection and current slot:
 
 ```sh
 fastboot devices
@@ -286,9 +315,9 @@ generic `pmbootstrap flasher flash_rootfs` command: this workflow boots the
 rootfs from microSD. Do not relock the bootloader with development images.
 
 The phone should start the kernel, create USB serial/NCM networking, wait for
-the microSD root and enter systemd automatically. The minimal profile does not
-start Plasma. A blank display alone does not establish whether boot failed;
-check USB serial and SSH.
+the microSD root and enter systemd automatically. With the minimal `none`
+profile, check USB serial and SSH for the boot result even if the screen is
+blank.
 
 ## 7. Connect and confirm boot
 
@@ -330,13 +359,21 @@ recovery shell when it cannot mount the card; inspect `/run/mainline-init.log`,
 
 ## 8. Desktop and other hardware
 
-First establish the minimal boot above. The README table describes results on
-the configured development image; it is not a list of features installed by
-this minimal recipe.
+**Plasma Mobile works on the configured Veux development phone.** KWin runs
+on the DRM display and uses the Adreno 619 through Mesa Freedreno for hardware
+compositing. Vulkan has also been tested with Turnip. The GPU currently runs
+at a single clock and the green-screen sleep issue remains open. See the
+[hardware status](../README.md#status) for the current limits.
 
-- Plasma needs its OS packages, Mesa/Turnip, session setup and the
-  `veux-plasma-autostart` package. Its copied unit currently uses `User=user`;
-  adapt that to your chosen account. It relies on an existing desktop setup.
+In pmbootstrap, `plasma-mobile` selects the Plasma Mobile packages and `phosh`
+selects the Phosh packages. The boot images in this guide start the
+`mainline-bringup.target` systemd target, so a desktop also needs a service that
+starts the session. For Plasma Mobile, the existing `veux-plasma-autostart`
+recipe provides that service. It expects Mesa, matching GPU firmware, and
+your desktop account (`User=user` in the shipped unit). The minimal staging
+command does not build that package. Phosh is available to try and remains
+unverified on this mainline build.
+
 - Wi-Fi/modem need matching device firmware, ath10k assets, QRTR,
   RMTFS/TFTP, NetworkManager/ModemManager and their service configuration.
 - Stereo speaker playback uses the AW88261 route in the board DTS and the
@@ -364,7 +401,8 @@ unfinished.
 
 | Symptom | First action |
 |---|---|
-| Wrong archive/template hash | Obtain the pinned input; do not bypass validation |
+| Wrong kernel archive hash | Obtain the pinned Linux archive |
+| Missing BusyBox, musl or `unudhcpd` | Run `pmb install` and point `--rootfs` at the AArch64 device chroot |
 | Patch fails | Use a fresh directory and exact archive; do not apply on a downstream kernel |
 | APKBUILD missing local source | Use the minimal staging tool; do not select full firmware/audio templates |
 | No USB device after boot | Return to fastboot; check all three slot-A images came from the same output |
@@ -374,23 +412,36 @@ unfinished.
 | No Plasma | Expected for UI `none`; desktop setup is separate |
 | Boot loop | Stop retrying new changes and restore the verified slot-A image set |
 
-To return to the preserved Android installation, enter fastboot and run:
+### Switch between Linux and Android
+
+On the maintainer's verified setup, slot A boots Linux from microSD and slot B
+boots the phone's original Xiaomi HyperOS 1 installation. With both slots
+already working on your phone, enter fastboot and select the slot you want to
+boot. These commands select a slot and reboot using its existing images.
+
+To boot **HyperOS 1 (slot B)**, run:
 
 ```sh
 fastboot set_active b
 fastboot reboot
 ```
 
-This assumes you confirmed a working Android slot B before installation. It
-does not repair an overwritten slot. To restore a known-good Linux slot A,
-flash its matching saved `boot.img`, `vendor_boot.img` and `dtbo.img` to their
-`*_a` partitions, then select A. Keep each image set together.
+To boot **Linux (slot A)**, insert the prepared microSD and run:
+
+```sh
+fastboot set_active a
+fastboot reboot
+```
+
+The slot must already have a bootable installation. To restore a known-good
+Linux slot A, flash its matching saved `boot.img`, `vendor_boot.img` and
+`dtbo.img` to their `*_a` partitions, then select A. Keep each image set
+together.
 
 ## Validation of this guide's tooling
 
-The 11-patch series was checked against the pinned kernel base and recreates
-the captured development source. Python/shell syntax checks pass. Using the
-existing development build, the new packager reproduced all four verified
-candidate-69 files byte for byte. A newly compiled public-checkout kernel,
-freshly generated minimal rootfs and full phone installation have not yet been
-tested together. No phone flashing was performed while writing this guide.
+The kernel and modules built from the pinned archive and public patch series.
+Packaging with an existing pmbootstrap device rootfs passed checks of both
+boot containers, their ramdisks, the embedded DTB, and all four output hashes.
+The generated DTBO matched the previously booted one byte for byte. A complete
+hardware boot with the new images and a fresh rootfs remains unverified.

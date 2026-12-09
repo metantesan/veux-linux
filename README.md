@@ -75,8 +75,8 @@ mean every feature is enabled by a fresh minimal installation.
 
 See [the boot guide](docs/boot-guide.md) for prerequisites, kernel preparation,
 microSD rootfs creation, boot image packaging, slot-A flashing and rollback.
-The current workflow still requires an externally supplied verified Linux boot
-template set. That dependency is explained before the installation steps.
+Build the boot images locally from the kernel build and the pmbootstrap rootfs.
+The generated images still need a hardware boot test.
 
 ## Kernel sources
 
@@ -86,9 +86,8 @@ builds the kernel, DTB and modules using the captured configuration.
 
 The [boot guide](docs/boot-guide.md) covers staging the minimal rootfs packages,
 installing directly to microSD with `pmbootstrap install --disk`, packaging
-images with `tools/package-boot.py`, and flashing slot A. Packaging requires
-the pinned externally supplied Linux boot templates. Full-feature recipes that
-refer to firmware or module bundles still require those inputs locally.
+images with `tools/package-boot.py`, and flashing slot A. Full-feature recipes
+that refer to firmware or module bundles still require those inputs locally.
 
 ## Credits and AI involvement
 

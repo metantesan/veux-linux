@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Loader selection metadata; no hardware changes.
+/dts-v1/;
+/plugin/;
+
+/ {
+	model = "Qualcomm Technologies, Inc. Holi CDP PM6125";
+	compatible = "qcom,holi-cdp", "qcom,holi", "qcom,cdp";
+	qcom,msm-id = <0x1c6 0x10000 0x1d8 0x10000>;
+	qcom,board-id = <0x01 0x00>;
+	qcom,pmic-id-size = <0x04>;
+	qcom,pmic-id = <0x2d 0x00 0x2e 0x00>;
+
+	__fixups__ {
+	};
+
+	fragment@0 {
+		target-path = "/";
+
+		__overlay__ {
+		};
+	};
+};

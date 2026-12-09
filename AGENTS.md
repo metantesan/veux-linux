@@ -28,8 +28,8 @@ compatible when adding consumers.
 - Patch files are grouped by subsystem; shared board integration is last.
   Apply the complete series. Individual patches are not feature toggles.
 - `configs/veux.config` captures the development configuration.
-- `initramfs/` contains source scripts. Editing them does not update an existing
-  template ramdisk; the packager currently preserves that ramdisk.
+- `initramfs/` contains the early boot scripts used by `tools/package-boot.py`.
+  `dtbo/` contains the ordered no-op overlays used by the same packager.
 - `pmaports/` contains package recipes. Several full-feature recipes require
   separately supplied firmware/module inputs. Do not hide those dependencies.
 - Keep generated source/build trees in `work/`, image outputs in `out/`, and

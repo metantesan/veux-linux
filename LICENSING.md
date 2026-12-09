@@ -27,6 +27,7 @@ the actual notices retained in source files.
 | Imported Goodix binding schema | GPL-2.0-only OR BSD-2-Clause; upstream notice retained |
 | Original veux board device tree | GPL-2.0-only, selected by the owner |
 | Upstream SM6375 SoC device tree | BSD-3-Clause; existing source notices retained |
+| Holi no-op DTBO sources | BSD-3-Clause; individual SPDX notices retained |
 | Plasma startup/prepare helpers | GPL-2.0-or-later; adapted from KDE's `startplasmamobile`, with original author notices restored |
 | RMTFS changes | BSD-3-Clause context; source is upstream linux-msm/rmtfs, not a project-owned replacement |
 | External firmware | Not included; no license or redistribution permission is granted by this repository |
@@ -85,11 +86,11 @@ their upstream notices in the exact kernel base required by the series.
 
 ## Firmware and binary release limits
 
-The source repository excludes firmware, boot templates, APKs and compiled
-modules. Some recipes refer to local modem/GPU/IPA/ADSP/amp firmware, and the
-boot guide requires a verified Linux template set whose ramdisk contains
-firmware. Source licensing does not establish permission to distribute those
-inputs or any resulting image/APK.
+The source repository excludes firmware, boot images, APKs and compiled
+modules. Some recipes refer to local modem/GPU/IPA/ADSP/amp firmware. The boot
+packager takes runtime binaries from a locally generated pmbootstrap rootfs and
+can optionally add selected local firmware. Review the licenses and source
+obligations for the included binaries before redistributing generated images.
 
 The amplifier firmware `aw882xx_pid_2113_acf.bin` has not been reviewed for
 redistribution rights. The audio APKBUILD now marks the package as including
@@ -97,7 +98,7 @@ proprietary material alongside GPL source components, rather than calling the
 entire result GPL-only. This metadata is **not** a redistribution grant. Keep
 firmware and generated audio packages out of a public binary release until
 their actual terms and required notices are established. Apply the same
-review to all firmware embedded in the required boot templates.
+review to any firmware added to a generated boot image.
 
 ## Review result and limits
 
