@@ -787,10 +787,10 @@ index 000000000..1a268913b
 +    };
 diff --git a/drivers/gpu/drm/panel/panel-xiaomi-k6s.c b/drivers/gpu/drm/panel/panel-xiaomi-k6s.c
 new file mode 100644
-index 000000000..4b70f6c0b
+index 000000000..68928a180
 --- /dev/null
 +++ b/drivers/gpu/drm/panel/panel-xiaomi-k6s.c
-@@ -0,0 +1,451 @@
+@@ -0,0 +1,471 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/* Xiaomi K6S 38/0c/0a. Commands/timing: Xiaomi downstream m17 K6S DTS.
 + * Experimental bootloader-powered takeover: panel rails and enable are
@@ -1021,18 +1021,38 @@ index 000000000..4b70f6c0b
 +static int xiaomi_k6s_disable(struct drm_panel *panel)
 +{
 +	struct xiaomi_k6s *ctx = to_k6s(panel);
++	int ret;
 +
 +	if (!ctx->initialized)
 +		return 0;
 +
 +	/*
-+	 * Bridge disable order runs the panel before the DSI host.  Sending the
-+	 * display-off command here would run command DMA while video is still
-+	 * active and can underflow the video FIFO.  Defer both display-off and
-+	 * sleep-in to unprepare, which runs after the DSI video engine stops.
++	 * Bridge disable order runs the panel before the DSI host.  Sending
++	 * display-off or sleep-in here would run command DMA while video is
++	 * still active and can underflow the video FIFO.  Asserting reset is a
++	 * GPIO/regulator operation, not command DMA, and blanks the panel
++	 * before the DSI stop can leave it displaying invalid content.
 +	 */
-+	dev_info(&ctx->dsi->dev,
-+		 "panel disable: defer display-off until DSI video stop\n");
++	if (ctx->reset_reg) {
++		if (!regulator_is_enabled(ctx->reset_reg)) {
++			ret = regulator_enable(ctx->reset_reg);
++			if (ret) {
++				dev_err(&ctx->dsi->dev,
++					"panel reset regulator failed: %d\n", ret);
++				return ret;
++			}
++		}
++		ctx->reset_asserted = true;
++		dev_info(&ctx->dsi->dev,
++			 "panel disable: asserting reset regulator before DSI stop\n");
++	} else if (ctx->reset_gpio) {
++		gpiod_set_value_cansleep(ctx->reset_gpio, 1);
++		usleep_range(1000, 1100);
++		ctx->reset_asserted = true;
++		dev_info(&ctx->dsi->dev,
++			 "panel disable: asserting reset before DSI stop\n");
++	}
++
 +	return 0;
 +}
 +

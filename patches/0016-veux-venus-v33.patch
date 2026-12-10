@@ -1,0 +1,496 @@
+diff --git a/arch/arm64/boot/dts/qcom/sm6375.dtsi b/arch/arm64/boot/dts/qcom/sm6375.dtsi
+--- a/arch/arm64/boot/dts/qcom/sm6375.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm6375.dtsi
+@@ -1854,6 +1854,41 @@
+ 			#clock-cells = <1>;
+ 			#reset-cells = <1>;
+ 			#power-domain-cells = <1>;
++		};
++
++		venus: video-codec@5a00000 {
++			compatible = "qcom,sm6375-venus", "qcom,qcm2290-venus";
++			reg = <0x0 0x05a00000 0x0 0xf0000>;
++			interrupts = <GIC_SPI 225 IRQ_TYPE_LEVEL_HIGH>;
++
++			clocks = <&gcc GCC_VIDEO_VENUS_CTL_CLK>,
++				 <&gcc GCC_VIDEO_AHB_CLK>,
++				 <&gcc GCC_VENUS_CTL_AXI_CLK>,
++				 <&gcc GCC_VIDEO_THROTTLE_CORE_CLK>,
++				 <&gcc GCC_VIDEO_VCODEC0_SYS_CLK>,
++				 <&gcc GCC_VCODEC0_AXI_CLK>;
++			clock-names = "core", "iface", "bus", "throttle",
++				      "vcodec0_core", "vcodec0_bus";
++
++			power-domains = <&gcc VENUS_GDSC>,
++					<&gcc VCODEC0_GDSC>,
++					<&rpmpd SM6375_VDDCX>;
++			power-domain-names = "venus", "vcodec0", "cx";
++
++			operating-points-v2 = <&venus_opp_table>;
++			iommus = <&apps_smmu 0xc60 0x0>,
++				 <&apps_smmu 0xc80 0x0>;
++
++			status = "disabled";
++
++			venus_opp_table: opp-table {
++				compatible = "operating-points-v2";
++
++				opp-133000000 {
++					opp-hz = /bits/ 64 <133000000>;
++					required-opps = <&rpmpd_opp_low_svs>;
++				};
++			};
+ 		};
+ 
+ 		remoteproc_mss: remoteproc@6080000 {
+diff --git a/arch/arm64/boot/dts/qcom/sm6375-xiaomi-veux.dts b/arch/arm64/boot/dts/qcom/sm6375-xiaomi-veux.dts
+--- a/arch/arm64/boot/dts/qcom/sm6375-xiaomi-veux.dts
++++ b/arch/arm64/boot/dts/qcom/sm6375-xiaomi-veux.dts
+@@ -15,6 +15,7 @@
+ #include <dt-bindings/sound/qcom,q6asm.h>
+ #include <dt-bindings/clock/qcom,sm6115-lpasscc.h>
+ #include <dt-bindings/interconnect/qcom,sm6375-veux.h>
++#include <dt-bindings/interconnect/qcom,sm6375-veux-video.h>
+ #include <dt-bindings/interconnect/qcom,sm6375-veux-ipa.h>
+ #include "pm6125.dtsi"
+ #include "pmk8350.dtsi"
+@@ -481,6 +482,17 @@
+ 		compatible = "qcom,sm6375-holi-display-icc";
+ 		#interconnect-cells = <1>;
+ 	};
++};
++
++/* Boot packaging enables Venus when its firmware is present. */
++&venus {
++	memory-region = <&pil_video_mem>;
++	firmware-name = "qcom/xiaomi/veux/venus.mdt";
++	interconnects = <&holi_display_icc VEUX_MASTER_VIDEO
++			 &holi_display_icc VEUX_SLAVE_EBI>,
++			<&holi_display_icc VEUX_APPS_CFG
++			 &holi_display_icc VEUX_VENUS_CFG>;
++	interconnect-names = "video-mem", "cpu-cfg";
+ };
+ 
+ /* Captured Android gauge: QUP SE0, GPIO0/1, address 0x55. */
+diff --git a/drivers/interconnect/qcom/holi-display.c b/drivers/interconnect/qcom/holi-display.c
+--- a/drivers/interconnect/qcom/holi-display.c
++++ b/drivers/interconnect/qcom/holi-display.c
+@@ -6,6 +6,7 @@
+ 
+ #include <dt-bindings/interconnect/qcom,sm6375-veux.h>
+ #include <dt-bindings/interconnect/qcom,sm6375-veux-ipa.h>
++#include <dt-bindings/interconnect/qcom,sm6375-veux-video.h>
+ #include <linux/module.h>
+ #include <linux/platform_device.h>
+ 
+@@ -94,6 +95,46 @@
+ 	.slv_rpm_id = -1,
+ };
+ 
++/*
++ * Venus AR50 Lite uses the same EBI RPM vote as display and IPA.  The
++ * processor-side config path has no RPM vote; it only needs a valid path so
++ * the venus driver can take its "cpu-cfg" vote without touching the display
++ * or IPA nodes.
++ */
++static const u16 video_to_ebi_links[] = { VEUX_SLAVE_EBI };
++static const u16 apps_to_venus_cfg_links[] = { VEUX_VENUS_CFG };
++
++static struct qcom_icc_node video = {
++	.name = "video0",
++	.id = VEUX_MASTER_VIDEO,
++	.channels = 1,
++	.buswidth = 16,
++	.mas_rpm_id = -1, /* The downstream MASTER_VIDEO_P0 has no RPM ID. */
++	.slv_rpm_id = -1,
++	.num_links = ARRAY_SIZE(video_to_ebi_links),
++	.links = video_to_ebi_links,
++};
++
++static struct qcom_icc_node venus_cfg = {
++	.name = "venus-cfg",
++	.id = VEUX_VENUS_CFG,
++	.channels = 1,
++	.buswidth = 4,
++	.mas_rpm_id = -1,
++	.slv_rpm_id = -1,
++};
++
++static struct qcom_icc_node apps_cfg = {
++	.name = "apps-cfg",
++	.id = VEUX_APPS_CFG,
++	.channels = 1,
++	.buswidth = 16,
++	.mas_rpm_id = -1,
++	.slv_rpm_id = -1,
++	.num_links = ARRAY_SIZE(apps_to_venus_cfg_links),
++	.links = apps_to_venus_cfg_links,
++};
++
+ /* qnoc_probe stores nodes by array index and requires onecell IDs to match. */
+ static struct qcom_icc_node *holi_display_nodes[] = {
+ 	&ebi,
+@@ -103,6 +144,9 @@
+ 	&ipa_apps,
+ 	&ipa_cfg,
+ 	&gfx3d,
++	&video,
++	&venus_cfg,
++	&apps_cfg,
+ };
+ 
+ static const struct qcom_icc_desc holi_display = {
+diff --git a/include/dt-bindings/interconnect/qcom,sm6375-veux-video.h b/include/dt-bindings/interconnect/qcom,sm6375-veux-video.h
+new file mode 100644
+--- /dev/null
++++ b/include/dt-bindings/interconnect/qcom,sm6375-veux-video.h
+@@ -0,0 +1,10 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef __DT_BINDINGS_INTERCONNECT_QCOM_SM6375_VEUX_VIDEO_H
++#define __DT_BINDINGS_INTERCONNECT_QCOM_SM6375_VEUX_VIDEO_H
++
++/* Video-only provider IDs; EBI=0, MDP=1 IPA=2..5 and GPU=6 stay unchanged. */
++#define VEUX_MASTER_VIDEO	7
++#define VEUX_VENUS_CFG		8
++#define VEUX_APPS_CFG		9
++
++#endif
+diff --git a/drivers/clk/qcom/clk-alpha-pll.c b/drivers/clk/qcom/clk-alpha-pll.c
+--- a/drivers/clk/qcom/clk-alpha-pll.c
++++ b/drivers/clk/qcom/clk-alpha-pll.c
+@@ -121,6 +121,7 @@
+ 	},
+ 	[CLK_ALPHA_PLL_TYPE_FABIA] = {
+ 		[PLL_OFF_L_VAL] = 0x04,
++		[PLL_OFF_CAL_L_VAL] = 0x08,
+ 		[PLL_OFF_USER_CTL] = 0x0c,
+ 		[PLL_OFF_USER_CTL_U] = 0x10,
+ 		[PLL_OFF_CONFIG_CTL] = 0x14,
+@@ -1328,6 +1329,12 @@
+ 	u32 val, mask;
+ 
+ 	clk_alpha_pll_write_config(regmap, PLL_L_VAL(pll), config->l);
++	/*
++	 * Fabia needs the calibration L value whenever the PLL was left out of
++	 * reset by the bootloader; alpha_pll_fabia_prepare() returns early in
++	 * that case, so this is the only place that programs it.
++	 */
++	clk_alpha_pll_write_config(regmap, PLL_CAL_L_VAL(pll), config->cal_l);
+ 	clk_alpha_pll_write_config(regmap, PLL_FRAC(pll), config->alpha);
+ 	clk_alpha_pll_write_config(regmap, PLL_CONFIG_CTL(pll),
+ 						config->config_ctl_val);
+diff --git a/drivers/clk/qcom/gcc-sm6375.c b/drivers/clk/qcom/gcc-sm6375.c
+--- a/drivers/clk/qcom/gcc-sm6375.c
++++ b/drivers/clk/qcom/gcc-sm6375.c
+@@ -54,6 +54,11 @@
+ 	{ 249600000, 2000000000, 0 },
+ };
+ 
++static const struct pll_vco fabia_vco[] = {
++	{ 249600000, 2000000000, 0 },
++	{ 125000000, 1000000000, 1 },
++};
++
+ static const struct pll_vco zonda_vco[] = {
+ 	{ 595200000, 3600000000UL, 0 },
+ };
+@@ -139,20 +144,21 @@
+ /* 1152MHz Configuration */
+ static const struct alpha_pll_config gpll10_config = {
+ 	.l = 0x3c,
++	.cal_l = 0x36,
+ 	.alpha = 0x0,
+ 	.config_ctl_val = 0x20485699,
+-	.config_ctl_hi_val = 0x00002261,
+-	.config_ctl_hi1_val = 0x329a299c,
++	.config_ctl_hi_val = 0x00002067,
++	.test_ctl_val = 0x40000000,
++	.test_ctl_hi_val = 0x00000002,
+ 	.user_ctl_val = 0x00000001,
+-	.user_ctl_hi_val = 0x00000805,
+-	.user_ctl_hi1_val = 0x00000000,
++	.user_ctl_hi_val = 0x00004805,
+ };
+ 
+ static struct clk_alpha_pll gpll10 = {
+ 	.offset = 0xa000,
+-	.vco_table = lucid_vco,
+-	.num_vco = ARRAY_SIZE(lucid_vco),
+-	.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_LUCID],
++	.vco_table = fabia_vco,
++	.num_vco = ARRAY_SIZE(fabia_vco),
++	.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_FABIA],
+ 	.flags = SUPPORTS_FSM_LEGACY_MODE,
+ 	.clkr = {
+ 		.enable_reg = 0x79000,
+@@ -163,28 +169,29 @@
+ 				.index = DT_BI_TCXO,
+ 			},
+ 			.num_parents = 1,
+-			.ops = &clk_alpha_pll_fixed_lucid_ops,
+-		},
+-	},
+-};
+-
+-/* 532MHz Configuration */
++			.ops = &clk_alpha_pll_fixed_fabia_ops,
++		},
++	},
++};
++
++/* 532MHz Configuration; downstream Holi describes this as a Fabia PLL. */
+ static const struct alpha_pll_config gpll11_config = {
+ 	.l = 0x1b,
++	.cal_l = 0x25,
+ 	.alpha = 0xb555,
+ 	.config_ctl_val = 0x20485699,
+-	.config_ctl_hi_val = 0x00002261,
+-	.config_ctl_hi1_val = 0x329a299c,
++	.config_ctl_hi_val = 0x00002067,
++	.test_ctl_val = 0x40000000,
++	.test_ctl_hi_val = 0x00000002,
+ 	.user_ctl_val = 0x00000001,
+-	.user_ctl_hi_val = 0x00000805,
+-	.user_ctl_hi1_val = 0x00000000,
++	.user_ctl_hi_val = 0x00004805,
+ };
+ 
+ static struct clk_alpha_pll gpll11 = {
+ 	.offset = 0xb000,
+-	.vco_table = lucid_vco,
+-	.num_vco = ARRAY_SIZE(lucid_vco),
+-	.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_LUCID],
++	.vco_table = fabia_vco,
++	.num_vco = ARRAY_SIZE(fabia_vco),
++	.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_FABIA],
+ 	.flags = SUPPORTS_FSM_LEGACY_MODE,
+ 	.clkr = {
+ 		.enable_reg = 0x79000,
+@@ -195,7 +202,7 @@
+ 				.index = DT_BI_TCXO,
+ 			},
+ 			.num_parents = 1,
+-			.ops = &clk_alpha_pll_lucid_ops,
++			.ops = &clk_alpha_pll_fabia_ops,
+ 		},
+ 	},
+ };
+@@ -331,21 +338,22 @@
+ 
+ /* 400MHz Configuration */
+ static const struct alpha_pll_config gpll8_config = {
+-	.l = 0x14,
+-	.alpha = 0xd555,
++	.l = 0x15,
++	.cal_l = 0x2a,
++	.alpha = 0xe000,
+ 	.config_ctl_val = 0x20485699,
+-	.config_ctl_hi_val = 0x00002261,
+-	.config_ctl_hi1_val = 0x329a299c,
+-	.user_ctl_val = 0x00000101,
+-	.user_ctl_hi_val = 0x00000805,
+-	.user_ctl_hi1_val = 0x00000000,
++	.config_ctl_hi_val = 0x00002067,
++	.test_ctl_val = 0x40000000,
++	.test_ctl_hi_val = 0x00000002,
++	.user_ctl_val = 0x00000103,
++	.user_ctl_hi_val = 0x00004805,
+ };
+ 
+ static struct clk_alpha_pll gpll8 = {
+ 	.offset = 0x8000,
+-	.vco_table = lucid_vco,
+-	.num_vco = ARRAY_SIZE(lucid_vco),
+-	.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_LUCID],
++	.vco_table = fabia_vco,
++	.num_vco = ARRAY_SIZE(fabia_vco),
++	.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_FABIA],
+ 	.flags = SUPPORTS_FSM_LEGACY_MODE,
+ 	.clkr = {
+ 		.enable_reg = 0x79000,
+@@ -356,7 +364,7 @@
+ 				.index = DT_BI_TCXO,
+ 			},
+ 			.num_parents = 1,
+-			.ops = &clk_alpha_pll_lucid_ops,
++			.ops = &clk_alpha_pll_fabia_ops,
+ 		},
+ 	},
+ };
+@@ -3887,9 +3895,9 @@
+ 	qcom_branch_set_clk_en(regmap, 0x2b004); /* GCC_CPUSS_GNOC_CLK */
+ 	qcom_branch_set_clk_en(regmap, 0x1702c); /* GCC_DISP_XO_CLK */
+ 
+-	clk_lucid_pll_configure(&gpll10, regmap, &gpll10_config);
+-	clk_lucid_pll_configure(&gpll11, regmap, &gpll11_config);
+-	clk_lucid_pll_configure(&gpll8, regmap, &gpll8_config);
++	clk_fabia_pll_configure(&gpll10, regmap, &gpll10_config);
++	clk_fabia_pll_configure(&gpll11, regmap, &gpll11_config);
++	clk_fabia_pll_configure(&gpll8, regmap, &gpll8_config);
+ 	clk_zonda_pll_configure(&gpll9, regmap, &gpll9_config);
+ 
+ 	return qcom_cc_really_probe(&pdev->dev, &gcc_sm6375_desc, regmap);
+diff --git a/drivers/media/platform/qcom/venus/core.c b/drivers/media/platform/qcom/venus/core.c
+--- a/drivers/media/platform/qcom/venus/core.c
++++ b/drivers/media/platform/qcom/venus/core.c
+@@ -479,6 +479,10 @@
+ 	ret = venus_firmware_check(core);
+ 	if (ret)
+ 		goto err_core_deinit;
++
++	dev_info(dev, "firmware %u.%u.%u, HFI initialized\n",
++		 core->venus_ver.major, core->venus_ver.minor,
++		 core->venus_ver.rev);
+ 
+ 	if (core->res->dec_nodename || core->res->enc_nodename) {
+ 		ret = venus_add_dynamic_nodes(core);
+@@ -1170,12 +1174,51 @@
+ 	.min_fw = &min_fw,
+ };
+ 
++/*
++ * SM6375/Holi reuses the QCM2290 AR50-Lite programming model, but the veux
++ * firmware is a different signed build.  Do not apply the QCM2290 image
++ * version gate until the captured firmware version has been read on-device.
++ * The downstream holi platform allows a 489600 MB/s hardware load.
++ */
++static const struct venus_resources sm6375_res = {
++	.sm6375_quirks = true,
++	.bw_tbl_dec = qcm2290_bw_table_dec,
++	.bw_tbl_dec_size = ARRAY_SIZE(qcm2290_bw_table_dec),
++	.bw_tbl_enc = qcm2290_bw_table_enc,
++	.bw_tbl_enc_size = ARRAY_SIZE(qcm2290_bw_table_enc),
++	.clks = { "core", "iface", "bus", "throttle" },
++	.clks_num = 4,
++	.vcodec0_clks = { "vcodec0_core", "vcodec0_bus" },
++	.vcodec_clks_num = 2,
++	.vcodec_pmdomains = (const char *[]) { "venus", "vcodec0" },
++	.vcodec_pmdomains_num = 2,
++	.opp_pmdomain = (const char *[]) { "cx" },
++	.opp_pmdomain_num = 1,
++	.vcodec_num = 1,
++	.hfi_version = HFI_VERSION_4XX,
++	.vpu_version = VPU_VERSION_AR50_LITE,
++	.max_load = 489600,
++	.num_vpp_pipes = 1,
++	.vmem_id = VIDC_RESOURCE_NONE,
++	.vmem_size = 0,
++	.vmem_addr = 0,
++	.cp_start = 0,
++	.cp_size = 0x70800000,
++	.cp_nonpixel_start = 0x1000000,
++	.cp_nonpixel_size = 0x24800000,
++	.dma_mask = 0xe0000000 - 1,
++	.fwname = "qcom/venus-6.0/venus.mbn",
++	.dec_nodename = "video-decoder",
++	.enc_nodename = "video-encoder",
++};
++
+ static const struct of_device_id venus_dt_match[] = {
+ 	{ .compatible = "qcom,msm8916-venus", .data = &msm8916_res, },
+ 	{ .compatible = "qcom,msm8939-venus", .data = &msm8939_res, },
+ 	{ .compatible = "qcom,msm8996-venus", .data = &msm8996_res, },
+ 	{ .compatible = "qcom,msm8998-venus", .data = &msm8998_res, },
+ 	{ .compatible = "qcom,qcm2290-venus", .data = &qcm2290_res, },
++	{ .compatible = "qcom,sm6375-venus", .data = &sm6375_res, },
+ 	{ .compatible = "qcom,sc7180-venus", .data = &sc7180_res, },
+ 	{ .compatible = "qcom,sdm660-venus", .data = &sdm660_res, },
+ 	{ .compatible = "qcom,sdm845-venus", .data = &sdm845_res, },
+diff --git a/drivers/media/platform/qcom/venus/core.h b/drivers/media/platform/qcom/venus/core.h
+--- a/drivers/media/platform/qcom/venus/core.h
++++ b/drivers/media/platform/qcom/venus/core.h
+@@ -107,6 +107,7 @@
+ 	const char *enc_nodename;
+ 	const char *dec_nodename;
+ 	const struct firmware_version *min_fw;
++	bool sm6375_quirks;
+ };
+ 
+ enum venus_fmt {
+diff --git a/drivers/media/platform/qcom/venus/pm_helpers.c b/drivers/media/platform/qcom/venus/pm_helpers.c
+--- a/drivers/media/platform/qcom/venus/pm_helpers.c
++++ b/drivers/media/platform/qcom/venus/pm_helpers.c
+@@ -59,7 +59,8 @@
+ 	}
+ 
+ 	for (i = 0; i < res->clks_num; i++) {
+-		if (IS_V6(core) || (IS_V4(core) && is_lite(core))) {
++		if (IS_V6(core) || (IS_V4(core) && is_lite(core) &&
++				    !res->sm6375_quirks)) {
+ 			ret = clk_set_rate(core->clks[i], freq);
+ 			if (ret)
+ 				goto err;
+@@ -68,6 +69,22 @@
+ 		ret = clk_prepare_enable(core->clks[i]);
+ 		if (ret)
+ 			goto err;
++	}
++
++	/*
++	 * The shared video RCG comes up parked on the always-on XO clock
++	 * (19.2 MHz).  Program it to the stock 133 MHz point only after the
++	 * parent GPLL11 is enabled and locked; changing the PLL before it is
++	 * running leaves it permanently unlocked on this SoC.
++	 */
++	if (res->sm6375_quirks) {
++		ret = clk_set_rate(core->clks[0], 133000000);
++		if (ret) {
++			dev_err(dev, "failed to set venus core clock: %d\n", ret);
++			goto err;
++		}
++		dev_dbg(dev, "venus core clock is %lu Hz\n",
++			 clk_get_rate(core->clks[0]));
+ 	}
+ 
+ 	return 0;
+diff --git a/drivers/media/platform/qcom/venus/vdec.c b/drivers/media/platform/qcom/venus/vdec.c
+--- a/drivers/media/platform/qcom/venus/vdec.c
++++ b/drivers/media/platform/qcom/venus/vdec.c
+@@ -250,7 +250,8 @@
+ {
+ 	int ret;
+ 
+-	if (inst->subscriptions & V4L2_EVENT_SOURCE_CHANGE &&
++	if (!inst->core->res->sm6375_quirks &&
++	    (inst->subscriptions & V4L2_EVENT_SOURCE_CHANGE) &&
+ 	    inst->codec_state == VENUS_DEC_STATE_INIT &&
+ 	    !inst->reconfig)
+ 		return -EINVAL;
+@@ -1054,7 +1055,10 @@
+ 		return 0;
+ 	}
+ 
+-	if (inst->codec_state != VENUS_DEC_STATE_STOPPED)
++	if (inst->codec_state != VENUS_DEC_STATE_STOPPED &&
++	    !(inst->core->res->sm6375_quirks &&
++	      (inst->codec_state == VENUS_DEC_STATE_INIT ||
++	       inst->codec_state == VENUS_DEC_STATE_CAPTURE_SETUP)))
+ 		return 0;
+ 
+ reconfigure:
+diff --git a/Documentation/devicetree/bindings/media/qcom,qcm2290-venus.yaml b/Documentation/devicetree/bindings/media/qcom,qcm2290-venus.yaml
+--- a/Documentation/devicetree/bindings/media/qcom,qcm2290-venus.yaml
++++ b/Documentation/devicetree/bindings/media/qcom,qcm2290-venus.yaml
+@@ -20,7 +20,9 @@
+   compatible:
+     oneOf:
+       - items:
+-          - const: qcom,sm6115-venus
++          - enum:
++              - qcom,sm6115-venus
++              - qcom,sm6375-venus
+           - const: qcom,qcm2290-venus
+       - const: qcom,qcm2290-venus
+ 
+diff --git a/arch/arm64/configs/veux_netboot_defconfig b/arch/arm64/configs/veux_netboot_defconfig
+--- a/arch/arm64/configs/veux_netboot_defconfig
++++ b/arch/arm64/configs/veux_netboot_defconfig
+@@ -195,6 +195,8 @@
+ # CONFIG_MEDIA_SDR_SUPPORT is not set
+ # CONFIG_MEDIA_TEST_SUPPORT is not set
+ CONFIG_MEDIA_PLATFORM_SUPPORT=y
++CONFIG_V4L_MEM2MEM_DRIVERS=y
++CONFIG_VIDEO_QCOM_VENUS=y
+ CONFIG_MEDIA_CONTROLLER=y
+ CONFIG_V4L_PLATFORM_DRIVERS=y
+ CONFIG_VIDEO_DEV=y

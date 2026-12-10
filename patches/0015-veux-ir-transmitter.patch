@@ -1,0 +1,73 @@
+diff --git a/arch/arm64/boot/dts/qcom/sm6375-xiaomi-veux.dts b/arch/arm64/boot/dts/qcom/sm6375-xiaomi-veux.dts
+--- a/arch/arm64/boot/dts/qcom/sm6375-xiaomi-veux.dts
++++ b/arch/arm64/boot/dts/qcom/sm6375-xiaomi-veux.dts
+@@ -284,13 +284,27 @@
+ 	status = "okay";
+ };
+ 
+-/* Only the touchscreen serial engine in this wrapper is enabled. */
++/* QUP wrapper for the touchscreen and infrared transmitter. */
+ &gpi_dma1 {
+ 	status = "okay";
+ };
+ 
+ &qupv3_id_1 {
+ 	status = "okay";
++};
++
++/* Stock HyperOS connects the infrared LED to QUPv3 SE7. */
++&spi7 {
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&qup_spi7_default>;
++	pinctrl-1 = <&qup_spi7_sleep>;
++	status = "okay";
++
++	irled@0 {
++		compatible = "ir-spi-led";
++		reg = <0>;
++		spi-max-frequency = <19200000>;
++	};
+ };
+ 
+ /* SDCC2 wiring from the captured Android FDT. NBD remains the rootfs. */
+@@ -313,6 +327,20 @@
+ 	 */
+ 	gpio-reserved-ranges = <13 4>, <45 6>, <52 6>, <59 24>, <84 9>,
+ 			       <95 5>, <101 55>;
++
++	qup_spi7_default: qup-spi7-default-state {
++		pins = "gpio27", "gpio28";
++		function = "qup11_f1";
++		drive-strength = <6>;
++		bias-disable;
++	};
++
++	qup_spi7_sleep: qup-spi7-sleep-state {
++		pins = "gpio27", "gpio28";
++		function = "gpio";
++		drive-strength = <6>;
++		bias-disable;
++	};
+ 
+ 	typec_int_default: typec-int-default-state {
+ 		pins = "gpio100";
+diff --git a/arch/arm64/configs/veux_netboot_defconfig b/arch/arm64/configs/veux_netboot_defconfig
+--- a/arch/arm64/configs/veux_netboot_defconfig
++++ b/arch/arm64/configs/veux_netboot_defconfig
+@@ -231,6 +231,16 @@
+ CONFIG_DMADEVICES=y
+ CONFIG_QCOM_GPI_DMA=y
+ 
++# SPI infrared transmitter on QUP SE7
++CONFIG_SPI=y
++CONFIG_SPI_QCOM_GENI=y
++CONFIG_RC_CORE=y
++CONFIG_LIRC=y
++CONFIG_RC_DECODERS=y
++CONFIG_IR_NEC_DECODER=y
++CONFIG_RC_DEVICES=y
++CONFIG_IR_SPI=y
++
+ # Adreno A619 GMU-wrapper bring-up
+ CONFIG_SM_GPUCC_6375=y
+ CONFIG_PM_DEVFREQ=y

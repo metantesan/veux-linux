@@ -25,6 +25,10 @@ LIBC = 'libc.musl-aarch64.so.1'
 FIRMWARE = re.compile(
     r'qcom/(?:a630_sqe\.fw|xiaomi/veux/(?:a615_zap|adsp|ipa_fws)\.(?:mdt|elf|b[0-9]{2}))'
 )
+VENUS_FIRMWARE = frozenset(
+    f'qcom/xiaomi/veux/venus.{suffix}'
+    for suffix in ('mdt', *(f'b{i:02}' for i in range(11)), 'b19')
+)
 
 
 def digest(data):
@@ -72,10 +76,14 @@ def ramdisks(build, rootfs, firmware, temporary):
         for directory in ('qcom', 'qcom/xiaomi/veux'):
             for path in sorted((firmware / directory).glob('*')):
                 relative = path.relative_to(firmware).as_posix()
-                if FIRMWARE.fullmatch(relative):
+                if FIRMWARE.fullmatch(relative) or relative in VENUS_FIRMWARE:
                     firmware_files[relative] = read_input(firmware, relative)
         if not firmware_files:
             raise ValueError(f'No supported early firmware files found in {firmware}')
+        if VENUS_FIRMWARE.intersection(firmware_files):
+            missing = VENUS_FIRMWARE.difference(firmware_files)
+            if missing:
+                raise ValueError(f'Incomplete Veux Venus firmware: missing {", ".join(sorted(missing))}')
     paths.update({f'lib/firmware/{name}': path for name, path in firmware_files.items()})
 
     directories = {Path(name) for name in ('dev', 'etc', 'proc', 'sys')}
@@ -106,7 +114,7 @@ def ramdisks(build, rootfs, firmware, temporary):
     return compress('initramfs.list', entries), compress('vendor.list', []), hashes
 
 
-def board_dtb(build, temporary):
+def board_dtb(build, temporary, enable_venus):
     dtb = temporary / 'sm6375-xiaomi-veux.dtb'
     dtb.write_bytes((build / 'arch/arm64/boot/dts/qcom' / dtb.name).read_bytes())
     compatible = subprocess.check_output(['fdtget', '-t', 's', dtb, '/', 'compatible'], text=True)
@@ -121,6 +129,10 @@ def board_dtb(build, temporary):
         ('/reserved-memory/ramoops@d0000000', 'pmsg-size', ('0',)),
     ):
         subprocess.run(['fdtput', '-t', 'x', dtb, node, prop, *values], check=True)
+    if enable_venus:
+        venus = subprocess.check_output(['fdtget', '-t', 's', dtb, '/__symbols__', 'venus'],
+                                        text=True).strip()
+        subprocess.run(['fdtput', '-t', 's', dtb, venus, 'status', 'okay'], check=True)
     return dtb.read_bytes()
 
 
@@ -155,7 +167,10 @@ def package(build, rootfs, firmware, output):
     with tempfile.TemporaryDirectory(prefix='veux-boot-') as name:
         temporary = Path(name)
         ramdisk, vendor_ramdisk, firmware_hashes = ramdisks(build, rootfs, firmware, temporary)
-        dtb = board_dtb(build, temporary)
+        enable_venus = VENUS_FIRMWARE.issubset(firmware_hashes)
+        if enable_venus and b'CONFIG_VIDEO_QCOM_VENUS=y' not in config_lines:
+            raise ValueError('Veux Venus firmware requires CONFIG_VIDEO_QCOM_VENUS=y')
+        dtb = board_dtb(build, temporary, enable_venus)
     # Keep the header versions and loader defaults of the booted veux image.
     boot_header = struct.Struct('<8s9I1536sI')
     boot = boot_header.pack(b'ANDROID!', len(image), len(ramdisk), 0x1c00009c,
@@ -180,6 +195,7 @@ def package(build, rootfs, firmware, output):
         'vendor_ramdisk_sha256': digest(vendor_ramdisk),
         'config_sha256': digest(config),
         'early_firmware_sha256': firmware_hashes,
+        'venus_enabled': enable_venus,
         'hardware_tested': False,
     }, indent=2) + '\n')
 

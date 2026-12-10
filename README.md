@@ -24,6 +24,7 @@ mean every feature is enabled by a fresh minimal installation.
 | Display / Plasma Mobile | Working | Verified on the development phone |
 | Touchscreen | Working | Goodix GT9896; full multitouch and resume coverage pending |
 | GPU | Working on the tested device | Accelerated Plasma and Vulkan, with six operating points from 266 to 840 MHz on speed bin 177 |
+| Hardware video (Venus) | Experimental | The private v33 build decoded one VP9 test clip bit for bit. H.264 fails during decode. Encoding and the public build still need hardware tests. |
 | USB | Working | Serial console and USB networking; host/OTG unverified |
 | microSD | Working | Root filesystem boots from partition 2 |
 | Internal UFS | Partial | Not an installation target; reliable access unverified |
@@ -43,7 +44,8 @@ mean every feature is enabled by a fresh minimal installation.
 | Bluetooth | Unverified | Pairing and audio path not tested |
 | GNSS | Experimental | Modem NMEA and intermittent fixes observed, but reported positions are inconsistent and accuracy is unverified; `agps-msb` setup fails |
 | Motion / light / proximity sensors | Unverified | Drivers and userspace integration pending |
-| Fingerprint / NFC / IR | Unverified | Fitted hardware and control paths need confirmation |
+| IR blaster | Transmission verified | The SPI driver exposed `/dev/lirc0` and the LED emitted during an `ir-ctl` send on the development phone. Appliance response still needs a test. |
+| Fingerprint / NFC | Unverified | Mainline operation needs confirmation |
 
 ## Known bugs
 
@@ -53,6 +55,8 @@ mean every feature is enabled by a fresh minimal installation.
   266 MHz operating point. The GX voltage floor is fixed, and extended
   suspend/resume and stress testing are pending.
 - Camera capture does not work.
+- Venus runs at a fixed 133 MHz for now. It requires the Veux firmware set
+  described in the [boot guide](docs/boot-guide.md#5-package-linux-boot-images).
 - GNSS sometimes reports a 2D/3D fix, then loses it or reports a position far
   from the expected area. Assisted GPS MSB setup fails on the tested setup;
   reliable positioning is unverified. Do not rely on this for navigation. See

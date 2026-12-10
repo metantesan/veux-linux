@@ -17,7 +17,7 @@ done < "$patch_dir/series"
 |---|---|
 | 0001 | ARM64 boot entry and restricted TLMM pin control |
 | 0002 | Shared display, IPA, and GPU interconnect provider and IDs |
-| 0003 | K6S display, DSI, DPU, display clocks and UBWC |
+| 0003 | K6S display, including reset before DSI shutdown, plus DSI, DPU, display clocks and UBWC |
 | 0004 | Goodix touchscreen |
 | 0005 | Adreno GPU |
 | 0006 | SYV690 charging |
@@ -29,6 +29,8 @@ done < "$patch_dir/series"
 | 0012 | SYV690 input-current limit follows the fixed-PD contract, capped at 2 A |
 | 0013 | USB-PD sink advertises fixed 5 V/2 A and 9 V/2 A profiles |
 | 0014 | Adreno frequency scaling for speed bin 177, GPU memory bandwidth and thermal cooling |
+| 0015 | Veux SPI infrared transmitter and built-in remote control support |
+| 0016 | Experimental Venus AR50 Lite video support from the v33 development build |
 
 The series preserves the development source snapshot. Shared DRM code is in
 0003; shared interconnect code is in 0002. The board integration patch contains

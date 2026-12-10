@@ -255,11 +255,27 @@ selection and ramoops values used by the development images. Only the three
 `.img` files are flashed. The packaged DTB is already inside `vendor_boot.img`.
 
 For optional early firmware, add `--firmware-dir inputs/firmware` to the
-packaging command. Use the same `qcom/` layout as `/lib/firmware`. The tool
-only includes `qcom/a630_sqe.fw` and the supplied `a615_zap`, `adsp`, and
-`ipa_fws` `.mdt`, `.elf`, and `.bNN` files under `qcom/xiaomi/veux/`. Use
+packaging command. Use the same `qcom/` layout as `/lib/firmware`. For GPU,
+audio, and modem support, the tool includes `qcom/a630_sqe.fw` and the supplied
+`a615_zap`, `adsp`, and `ipa_fws` `.mdt`, `.elf`, and `.bNN` files under
+`qcom/xiaomi/veux/`. Use
 matching firmware from your own local sources and keep complete split sets
 together. This option does not download firmware or copy the rest of the rootfs.
+
+To enable experimental Venus video, add the complete Veux firmware set from
+your own stock firmware to `inputs/firmware/qcom/xiaomi/veux/`: `venus.mdt`,
+`venus.b00` through `venus.b10`, and `venus.b19`. Run the same command with
+`--firmware-dir inputs/firmware` and a new output directory. With all files
+present, the packager includes them in the initramfs and enables the Venus
+node in `vendor_boot.img`. Without the set, the default images keep Venus
+disabled. Use a fresh build directory, or enable `CONFIG_V4L_MEM2MEM_DRIVERS=y`
+and `CONFIG_VIDEO_QCOM_VENUS=y` in an existing build before packaging.
+
+After booting the matching images, check `dmesg` for Venus firmware and HFI
+initialization and use `v4l2-ctl --list-devices` to find the decoder. The
+private v33 build decoded a VP9 test clip bit for bit at the fixed 133 MHz
+operating point. H.264 fails during decode, and the public images still need
+phone testing for VP9 and encoding.
 
 The packager refuses to overwrite an existing output directory. Choose
 another `--output` path for subsequent builds. This locally generated image
@@ -390,6 +406,12 @@ unverified on this mainline build.
   recognize the vibrator and the active user session can access it. Install the
   desktop's feedbackd service separately; the haptics package does not install
   Plasma.
+- The IR blaster uses the built-in SPI driver. With `ir-ctl` available on the
+  phone, use `sudo ir-ctl -d /dev/lirc0 --features` to check that the device
+  supports transmission. To test a real remote command, point the top edge of
+  the phone at the appliance and send a pulse file for its model with
+  `sudo ir-ctl -d /dev/lirc0 --send=remote.raw`. LED emission was observed on
+  the development phone. A response from an appliance has yet to be recorded.
 
 The minimal staging command prepares checksummed sources for its kernel/device
 packages. Optional USB-PD and haptics packages can be staged with the flags
