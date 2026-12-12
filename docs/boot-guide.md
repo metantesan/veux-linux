@@ -103,6 +103,8 @@ recipe in that checkout. This minimal recipe omits the full device template's
 mandatory radio, firmware, audio and USB-PD packages and their startup hooks.
 It requires only the kernel, base OS, OpenSSH, agetty, unudhcpd and kmod.
 The full templates under `pmaports/` are preserved for later integration.
+For the optional FPC1542 backend and Plasma integration, follow the
+[fingerprint package guide](fingerprint.md).
 
 To include USB-PD, AW8624 feedback, and/or modem GNSS support in this staged
 image, repeat `--extra-package` for each package:

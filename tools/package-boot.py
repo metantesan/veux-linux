@@ -114,7 +114,7 @@ def ramdisks(build, rootfs, firmware, temporary):
     return compress('initramfs.list', entries), compress('vendor.list', []), hashes
 
 
-def board_dtb(build, temporary, enable_venus):
+def board_dtb(build, temporary, enable_venus, enable_fingerprint):
     dtb = temporary / 'sm6375-xiaomi-veux.dtb'
     dtb.write_bytes((build / 'arch/arm64/boot/dts/qcom' / dtb.name).read_bytes())
     compatible = subprocess.check_output(['fdtget', '-t', 's', dtb, '/', 'compatible'], text=True)
@@ -129,10 +129,15 @@ def board_dtb(build, temporary, enable_venus):
         ('/reserved-memory/ramoops@d0000000', 'pmsg-size', ('0',)),
     ):
         subprocess.run(['fdtput', '-t', 'x', dtb, node, prop, *values], check=True)
+    enable = []
     if enable_venus:
-        venus = subprocess.check_output(['fdtget', '-t', 's', dtb, '/__symbols__', 'venus'],
+        enable.append('venus')
+    if enable_fingerprint:
+        enable += ['ufs_mem_hc', 'ufs_mem_phy']
+    for symbol in enable:
+        node = subprocess.check_output(['fdtget', '-t', 's', dtb, '/__symbols__', symbol],
                                         text=True).strip()
-        subprocess.run(['fdtput', '-t', 's', dtb, venus, 'status', 'okay'], check=True)
+        subprocess.run(['fdtput', '-t', 's', dtb, node, 'status', 'okay'], check=True)
     return dtb.read_bytes()
 
 
@@ -153,7 +158,7 @@ def dtbo_image():
     return header + entries + payload
 
 
-def package(build, rootfs, firmware, output):
+def package(build, rootfs, firmware, output, enable_fingerprint=False):
     if output.exists():
         raise ValueError('Output already exists; choose a fresh directory')
     config = (build / '.config').read_bytes()
@@ -161,6 +166,8 @@ def package(build, rootfs, firmware, output):
     for setting in (b'CONFIG_BLK_DEV_INITRD=y', b'CONFIG_RD_LZ4=y'):
         if setting not in config_lines:
             raise ValueError(f'Kernel config requires {setting.decode()}')
+    if enable_fingerprint and b'CONFIG_TEE_QSEECOM=y' not in config_lines:
+        raise ValueError('Fingerprint requires CONFIG_TEE_QSEECOM=y')
     image = (build / 'arch/arm64/boot/Image').read_bytes()
     if image[56:60] != b'ARMd' or struct.unpack_from('<Q', image, 8)[0] != 0x80000:
         raise ValueError('Expected an uncompressed ARM64 Image with text offset 0x80000')
@@ -170,7 +177,7 @@ def package(build, rootfs, firmware, output):
         enable_venus = VENUS_FIRMWARE.issubset(firmware_hashes)
         if enable_venus and b'CONFIG_VIDEO_QCOM_VENUS=y' not in config_lines:
             raise ValueError('Veux Venus firmware requires CONFIG_VIDEO_QCOM_VENUS=y')
-        dtb = board_dtb(build, temporary, enable_venus)
+        dtb = board_dtb(build, temporary, enable_venus, enable_fingerprint)
     # Keep the header versions and loader defaults of the booted veux image.
     boot_header = struct.Struct('<8s9I1536sI')
     boot = boot_header.pack(b'ANDROID!', len(image), len(ramdisk), 0x1c00009c,
@@ -196,6 +203,7 @@ def package(build, rootfs, firmware, output):
         'config_sha256': digest(config),
         'early_firmware_sha256': firmware_hashes,
         'venus_enabled': enable_venus,
+        'fingerprint_ufs_enabled': enable_fingerprint,
         'hardware_tested': False,
     }, indent=2) + '\n')
 
@@ -204,12 +212,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--rootfs', type=Path, required=True, help='pmbootstrap AArch64 rootfs chroot')
     parser.add_argument('--firmware-dir', type=Path, help='optional local directory with qcom/ firmware')
+    parser.add_argument('--enable-fingerprint', action='store_true',
+                        help='enable the internal UFS host and PHY for fingerprint RPMB access')
     parser.add_argument('--build', type=Path, default=ROOT / 'work/build')
     parser.add_argument('--output', type=Path, default=ROOT / 'out/boot')
     args = parser.parse_args()
     try:
         package(args.build.resolve(), args.rootfs.resolve(),
-                args.firmware_dir.resolve() if args.firmware_dir else None, args.output)
+                args.firmware_dir.resolve() if args.firmware_dir else None, args.output,
+                args.enable_fingerprint)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f'{error}\n')
     print(f'Packaged {args.output}. Hardware boot validation is pending.')

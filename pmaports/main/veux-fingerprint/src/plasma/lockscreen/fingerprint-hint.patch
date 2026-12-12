@@ -1,0 +1,46 @@
+--- LockScreenContent.qml
++++ LockScreenContent.qml
+@@ -10,6 +10,7 @@
+ import org.kde.notificationmanager as Notifications
+ import org.kde.plasma.private.mobileshell as MobileShell
+ import org.kde.plasma.private.mobileshell.shellsettingsplugin as ShellSettings
++import org.kde.veux.fingerprint 1.0
+ 
+ Item {
+     id: root
+@@ -170,4 +171,35 @@
+             Layout.alignment: Qt.AlignVCenter
+         }
+     }
++
++    // Visible fingerprint guidance while the lock screen PAM stack is running.
++    // The fingerprint icon alone is too subtle; pam_fprintd's retry messages
++    // are collected in lockScreenState.info and are shown here as they arrive.
++    Rectangle {
++        id: fingerprintHint
++        visible: FingerprintStatus.state !== "unavailable"
++        anchors.horizontalCenter: parent.horizontalCenter
++        anchors.bottom: parent.bottom
++        anchors.bottomMargin: Kirigami.Units.gridUnit * 5.5
++        width: Math.min(parent.width - Kirigami.Units.gridUnit * 2,
++                        fingerprintHintText.implicitWidth + Kirigami.Units.gridUnit * 2)
++        height: fingerprintHintText.implicitHeight + Kirigami.Units.smallSpacing * 2
++        radius: height / 2
++        color: Qt.rgba(0, 0, 0, 0.62)
++        z: 100
++
++        Text {
++            id: fingerprintHintText
++            anchors.centerIn: parent
++            width: parent.width - Kirigami.Units.gridUnit * 1.5
++            text: {
++                const message = root.lockScreenState.info.trim();
++                return message.length > 0 ? message : FingerprintStatus.hint;
++            }
++            color: "white"
++            horizontalAlignment: Text.AlignHCenter
++            wrapMode: Text.WordWrap
++            font.pixelSize: Kirigami.Units.gridUnit * 0.8
++        }
++    }
+ }

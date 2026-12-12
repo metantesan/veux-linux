@@ -45,7 +45,8 @@ mean every feature is enabled by a fresh minimal installation.
 | GNSS | Experimental | Modem NMEA and intermittent fixes observed, but reported positions are inconsistent and accuracy is unverified; `agps-msb` setup fails |
 | Motion / light / proximity sensors | Unverified | Drivers and userspace integration pending |
 | IR blaster | Transmission verified | The SPI driver exposed `/dev/lirc0` and the LED emitted during an `ir-ctl` send on the development phone. Appliance response still needs a test. |
-| Fingerprint / NFC | Unverified | Mainline operation needs confirmation |
+| Fingerprint | Experimental | Optional FPC1542 packages provide enrollment, verification, and Plasma Mobile integration for one finger. See the [fingerprint guide](docs/fingerprint.md). |
+| NFC | Unverified | Mainline operation needs confirmation |
 
 ## Known bugs
 

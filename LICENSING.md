@@ -30,6 +30,8 @@ the actual notices retained in source files.
 | Holi no-op DTBO sources | BSD-3-Clause; individual SPDX notices retained |
 | Plasma startup/prepare helpers | GPL-2.0-or-later; adapted from KDE's `startplasmamobile`, with original author notices restored |
 | RMTFS changes | BSD-3-Clause context; source is upstream linux-msm/rmtfs, not a project-owned replacement |
+| QSEECOM TEE kernel support | GPL-2.0-only, based on Dawid Wróbel's QSEECOM TEE branch |
+| Veux fingerprint packages | Individual notices retained, including libfprint TOD, qsee-supplicant, QCBOR, and the KDE lock-screen patch |
 | External firmware | Not included; no license or redistribution permission is granted by this repository |
 
 The `license=` field of an APKBUILD describes the built package's contents; it
@@ -83,6 +85,12 @@ their upstream notices in the exact kernel base required by the series.
 - **RMTFS:** [linux-msm/rmtfs](https://github.com/linux-msm/rmtfs), version 1.3;
   the recipe records the expected source archive checksum. The source archive
   is not bundled here.
+- **Fingerprint:** The QSEECOM TEE port comes from [wrobelda/linux](https://github.com/wrobelda/linux/tree/qcom-qseecom-tee).
+  The listener is based on [wrobelda/qsee-supplicant](https://github.com/wrobelda/qsee-supplicant)
+  and the fingerprint work in [xiaomipad-6pro-mainline](https://github.com/yzddmr6/xiaomipad-6pro-mainline).
+  The APKBUILD pins a libfprint TOD source archive. The lock-screen patch
+  modifies KDE's Plasma Mobile page, which carries its original authorship
+  and GPL-2.0-or-later notice. Stock signed firmware is a separate input.
 
 ## Firmware and binary release limits
 

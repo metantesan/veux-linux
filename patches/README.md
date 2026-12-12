@@ -31,6 +31,8 @@ done < "$patch_dir/series"
 | 0014 | Adreno frequency scaling for speed bin 177, GPU memory bandwidth and thermal cooling |
 | 0015 | Veux SPI infrared transmitter and built-in remote control support |
 | 0016 | Experimental Venus AR50 Lite video support |
+| 0017 | Qualcomm QSEECOM TEE transport and signed application loader |
+| 0018 | SM6375 UFS PHY and Veux UFS power supplies |
 
 The series preserves the development source snapshot. Shared DRM code is in
 0003; shared interconnect code is in 0002. The board integration patch contains

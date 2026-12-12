@@ -1,0 +1,2 @@
+# SPDX-License-Identifier: GPL-2.0-only
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="AW8624 haptics", SYMLINK+="input/veux-fingerprint-haptics"

@@ -11,12 +11,31 @@ import tarfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def fingerprint_sources():
+    source = ROOT / 'pmaports/main/veux-fingerprint/src'
+    archive = io.BytesIO()
+    source_suffixes = {'.c', '.cpp', '.h', '.py', '.sh', '.qml', '.json', '.patch', '.conf', '.rules'}
+    source_names = {'CMakeLists.txt', 'LICENSE', 'Makefile', 'qmldir'}
+    with tarfile.open(fileobj=archive, mode='w') as bundle:
+        for path in sorted(source.rglob('*')):
+            if path.is_symlink() or not path.is_file():
+                continue
+            if path.name not in source_names and path.suffix not in source_suffixes:
+                continue
+            data = path.read_bytes()
+            entry = tarfile.TarInfo(f'veux-fingerprint-source/{path.relative_to(source)}')
+            entry.size, entry.mode = len(data), 0o644
+            bundle.addfile(entry, io.BytesIO(data))
+    return {'veux-fingerprint-source.tar': archive.getvalue()}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--aports', type=Path, required=True)
     parser.add_argument('--build', type=Path, default=ROOT / 'work/build')
     parser.add_argument('--extra-package', action='append', default=[],
-                        choices=('veux-usbc-pd', 'veux-aw8624-feedbackd', 'veux-gps'),
+                        choices=('veux-usbc-pd', 'veux-aw8624-feedbackd', 'veux-gps',
+                                 'veux-fingerprint'),
                         help='also stage this optional hardware package (repeatable)')
     args = parser.parse_args()
     args.extra_package = list(dict.fromkeys(args.extra_package))
@@ -35,6 +54,9 @@ def main():
         'sm6375-xiaomi-veux.dtb': build / 'arch/arm64/boot/dts/qcom/sm6375-xiaomi-veux.dtb',
     }
     payloads = {name: path.read_bytes() for name, path in inputs.items()}
+    if ('veux-fingerprint' in args.extra_package and
+            b'CONFIG_TEE_QSEECOM=y' not in payloads['kernel.config'].splitlines()):
+        raise SystemExit('Fingerprint requires CONFIG_TEE_QSEECOM=y')
     image = payloads['Image']
     if image[56:60] != b'ARMd':
         raise SystemExit('Expected an uncompressed ARM64 Image')
@@ -114,6 +136,8 @@ sha512sums=""
                 for filename in ('veux-gps.service', 'veux-gps.timer',
                                  '60-veux-gps.preset')
             }
+        elif name == 'veux-fingerprint':
+            files = fingerprint_sources()
         else:
             files = {
                 '72-veux-aw8624-feedbackd.rules':
@@ -123,7 +147,10 @@ sha512sums=""
         hashes = '\n'.join(
             f'{hashlib.sha512(data).hexdigest()}  {filename}'
             for filename, data in files.items())
-        recipe = recipe.replace('sha512sums=""', f'sha512sums="\n{hashes}\n"')
+        if name == 'veux-fingerprint':
+            recipe = recipe.replace('sha512sums="\n', f'sha512sums="\n{hashes}\n', 1)
+        else:
+            recipe = recipe.replace('sha512sums=""', f'sha512sums="\n{hashes}\n"')
         target.mkdir(parents=True, exist_ok=True)
         for filename, data in files.items():
             (target / filename).write_bytes(data)

@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Description": "Fingerprint enrollment and verification with fprintd",
+        "Icon": "fingerprint",
+        "License": "BSD-2-Clause",
+        "Name": "Fingerprint",
+        "Version": "0.1.0"
+    },
+    "X-KDE-Keywords": "fingerprint, biometric, fprint, fprintd, authentication, enroll, verify",
+    "X-KDE-System-Settings-Parent-Category": "security-privacy",
+    "X-KDE-Weight": 50
+}

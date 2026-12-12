@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: GPL-2.0-only
+maintainer="hikari <me@metantesan.com>"
+pkgname=veux-fingerprint
+pkgver=0.1.0
+pkgrel=0
+pkgdesc="Xiaomi Veux FPC1542 integration for fprintd"
+url="https://postmarketos.org"
+arch="aarch64"
+license="GPL-2.0-only AND LGPL-2.1-or-later AND BSD-2-Clause AND BSD-3-Clause AND BSD-3-Clause-Clear AND MIT"
+depends="fprintd fprintd-systemd python3"
+makedepends="meson ninja pkgconf linux-headers glib-dev libgusb-dev libgudev-dev openssl-dev
+	cmake extra-cmake-modules qt6-qtbase-dev qt6-qtdeclarative-dev
+	kcmutils-dev kcoreaddons-dev kconfig-dev ki18n-dev kwidgetsaddons-dev"
+subpackages="$pkgname-plasma:plasma"
+_todver=1.95.1+tod1
+source="$pkgname-source.tar
+	https://archive.ubuntu.com/ubuntu/pool/main/libf/libfprint/libfprint_$_todver.orig.tar.bz2"
+builddir="$srcdir/$pkgname-source"
+options="!check"
+sonameprefix="veux-fingerprint:"
+
+build() {
+	make OUT=build/helpers
+	abuild-meson "$srcdir/libfprint-v$_todver" build/tod \
+		--prefix=/usr/lib/veux-fingerprint --libdir=lib \
+		-Dtod=true -Ddrivers=goodixmoc -Ddoc=false -Dintrospection=false \
+		-Dinstalled-tests=false -Dudev_rules=disabled -Dudev_hwdb=disabled \
+		-Dudev_rules_dir=/usr/lib/udev/rules.d
+	meson compile -C build/tod
+	DESTDIR="$builddir/build/tod-stage" meson install --no-rebuild -C build/tod
+	local todlib="$builddir/build/tod-stage/usr/lib/veux-fingerprint/lib"
+	local tod_flags
+	tod_flags=$(PKG_CONFIG_PATH="$todlib/pkgconfig" pkgconf --define-prefix \
+		--cflags --libs libfprint-2-tod-1 gio-2.0)
+	${CC:-cc} $CPPFLAGS $CFLAGS $LDFLAGS -D_GNU_SOURCE -fPIC -shared \
+		-o build/libfprint-tod-veux-fpc1542-oem.so veux-fpc1542-oem.c $tod_flags
+	for component in kcm lockscreen; do
+		cmake -S "plasma/$component" -B "build/$component" -G Ninja \
+			-DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+			-DCMAKE_INSTALL_LIBDIR=lib -DKDE_INSTALL_LIBDIR=lib
+		cmake --build "build/$component"
+	done
+}
+
+package() {
+	local prefix="$pkgdir/usr/libexec/veux-fingerprint"
+	local library="$pkgdir/usr/lib/veux-fingerprint/lib"
+	install -d "$prefix" "$library/libfprint-2/tod-1"
+	install -m755 build/helpers/* fpc/authorize_oem.py fpc/provision.py runtime/*.py "$prefix/"
+	local todlib=build/tod-stage/usr/lib/veux-fingerprint/lib
+	cp -a "$todlib"/libfprint-2.so.* "$todlib"/libfprint-2-tod.so.* "$library/"
+	install -m755 build/libfprint-tod-veux-fpc1542-oem.so "$library/libfprint-2/tod-1/"
+	install -Dm644 fprintd.conf "$pkgdir/usr/lib/systemd/system/fprintd.service.d/veux-fingerprint.conf"
+	install -Dm644 75-veux-fingerprint-haptics.rules "$pkgdir/usr/lib/udev/rules.d/75-veux-fingerprint-haptics.rules"
+	install -Dm644 supplicant/LICENSE "$pkgdir/usr/share/licenses/$pkgname/qsee-supplicant.txt"
+	install -Dm644 third-party/QCBOR/LICENSE "$pkgdir/usr/share/licenses/$pkgname/qcbor.txt"
+	install -Dm644 "$srcdir/libfprint-v$_todver/COPYING" "$pkgdir/usr/share/licenses/$pkgname/libfprint.txt"
+}
+
+plasma() {
+	pkgdesc="Plasma Mobile fingerprint Settings, lock-screen hint and haptic feedback for Veux"
+	depends="$pkgname=$pkgver-r$pkgrel plasma-mobile kscreenlocker fprintd-pam
+		feedbackd veux-aw8624-feedbackd kcmutils kpackage kirigami qt6-qtdeclarative patch"
+	DESTDIR="$subpkgdir" cmake --install "$builddir/build/kcm"
+	DESTDIR="$subpkgdir" cmake --install "$builddir/build/lockscreen"
+	install -Dm755 plasma/lockscreen/enable-hint.sh "$subpkgdir/usr/bin/veux-fingerprint-lockscreen"
+	install -Dm644 plasma/lockscreen/fingerprint-hint.patch "$subpkgdir/usr/share/veux-fingerprint/fingerprint-hint.patch"
+	install -Dm644 plasma/lockscreen/fingerprint-auth.conf "$subpkgdir/etc/pam.d/fingerprint-auth"
+}
+
+# The staging tool adds the checksum for the locally generated source archive.
+sha512sums="
+31134af61696bac47f2a352ea1f274d75645ba9f06efa14c8ca938d3b3b3e8df79e3571ddfd4e575bbf45ec007b5a0d0f0f79bdbacb00dff8fde1de711bd007f  libfprint_$_todver.orig.tar.bz2
+"
