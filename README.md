@@ -24,7 +24,7 @@ mean every feature is enabled by a fresh minimal installation.
 | Display / Plasma Mobile | Working | Verified on the development phone |
 | Touchscreen | Working | Goodix GT9896; full multitouch and resume coverage pending |
 | GPU | Working on the tested device | Accelerated Plasma and Vulkan, with six operating points from 266 to 840 MHz on speed bin 177 |
-| Hardware video (Venus) | Experimental | The private v33 build decoded one VP9 test clip bit for bit. H.264 fails during decode. Encoding and the public build still need hardware tests. |
+| Hardware video (Venus) | Experimental | Requires Veux firmware. Codec compatibility and performance need device testing with this build. |
 | USB | Working | Serial console and USB networking; host/OTG unverified |
 | microSD | Working | Root filesystem boots from partition 2 |
 | Internal UFS | Partial | Not an installation target; reliable access unverified |

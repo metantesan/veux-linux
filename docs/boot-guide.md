@@ -272,10 +272,9 @@ disabled. Use a fresh build directory, or enable `CONFIG_V4L_MEM2MEM_DRIVERS=y`
 and `CONFIG_VIDEO_QCOM_VENUS=y` in an existing build before packaging.
 
 After booting the matching images, check `dmesg` for Venus firmware and HFI
-initialization and use `v4l2-ctl --list-devices` to find the decoder. The
-private v33 build decoded a VP9 test clip bit for bit at the fixed 133 MHz
-operating point. H.264 fails during decode, and the public images still need
-phone testing for VP9 and encoding.
+initialization and use `v4l2-ctl --list-devices` to find the decoder. This
+configuration uses a fixed 133 MHz operating point. Decode and encode support
+on these images still need device testing.
 
 The packager refuses to overwrite an existing output directory. Choose
 another `--output` path for subsequent builds. This locally generated image

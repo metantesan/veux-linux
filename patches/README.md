@@ -30,7 +30,7 @@ done < "$patch_dir/series"
 | 0013 | USB-PD sink advertises fixed 5 V/2 A and 9 V/2 A profiles |
 | 0014 | Adreno frequency scaling for speed bin 177, GPU memory bandwidth and thermal cooling |
 | 0015 | Veux SPI infrared transmitter and built-in remote control support |
-| 0016 | Experimental Venus AR50 Lite video support from the v33 development build |
+| 0016 | Experimental Venus AR50 Lite video support |
 
 The series preserves the development source snapshot. Shared DRM code is in
 0003; shared interconnect code is in 0002. The board integration patch contains
